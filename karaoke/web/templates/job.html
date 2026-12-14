@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Задача #{id}", id=job.id) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Задача #{id}", id=job.id) }} — {{ job.label or job.ref }}</h1>
+<div id="log" hx-get="/jobs/{{ job.id }}" hx-trigger="{% if job.status in ('queued', 'running') %}every 2s{% else %}none{% endif %}" hx-swap="innerHTML">{% include "job_log.html" %}</div>
+{% endblock %}

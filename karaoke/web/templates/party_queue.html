@@ -1,0 +1,8 @@
+{% if queue %}
+<div class="card" style="margin:12px 0 0; padding:10px 12px">
+  <div class="muted" style="font-size:.867rem">{{ _("Очередь") }}</div>
+  <ol style="margin:6px 0 0; padding-left:20px">
+    {% for e in queue %}<li><b>{{ e.singer }}</b> — {{ e.artist }} - {{ e.title }}</li>{% endfor %}
+  </ol>
+</div>
+{% endif %}

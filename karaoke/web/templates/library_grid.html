@@ -1,0 +1,33 @@
+{% if not songs %}
+  {% if only_flagged %}<div class="card muted">{% if q %}{{ _("Помеченных на переделку по «{q}» нет.", q=q) }}{% else %}{{ _("Помеченных на переделку нет.") }}{% endif %} {{ _("Пометить песню — 🚩 на плитке (при наведении), в плеере или на странице песни.") }}</div>
+  {% else %}<div class="card muted">{{ _("Пока пусто.") }} {% if q %}{{ _("Ничего не найдено по «{q}».", q=q) }}{% else %}{{ _h("Добавьте песни через «Добавить» или положите mp3 в папку <code>{dir}</code>.", dir=settings.inbox_dir) }}{% endif %}</div>{% endif %}
+{% else %}
+<div class="libstats">
+  <span class="main">{% if only_flagged %}🚩 {% endif %}{% if q or only_flagged %}{{ _h("Найдено: <b>{n}</b> {songs}", n=stats.songs, songs=stats.songs|plural('песня', 'песни', 'песен')) }}{% else %}<b>{{ stats.songs }}</b> {{ stats.songs|plural('песня', 'песни', 'песен') }}{% endif %}</span>
+  <span class="main"><b>{{ stats.artists }}</b> {{ stats.artists|plural('исполнитель', 'исполнителя', 'исполнителей') }}</span>
+  <span class="sep" aria-hidden="true"></span>
+  <span title="{{ _('Сколько раз запускали в браузерном плеере') }}">🎤 <b>{{ stats.plays }}</b> {{ stats.plays|plural('запуск', 'запуска', 'запусков') }}{% if stats.done %}{{ _h(", до конца — <b>{n}</b>", n=stats.done) }}{% endif %}</span>
+  <span>{{ _h("пели <b>{n}</b> из {total}", n=stats.sung, total=stats.songs) }}{% if stats.songs - stats.sung %} · {{ _h("ни разу — <b>{n}</b>", n=stats.songs - stats.sung) }}{% endif %}</span>
+  {% if stats.last %}<span title="{{ stats.last|when }}">{{ _("последний раз {ago}", ago=stats.last|ago) }}</span>{% endif %}
+</div>
+{% if groups %}
+{# collapsed by default; a search or the 🚩 filter shows what was found — every group of the result open #}
+{% set found = q or only_flagged %}
+<div class="artist-list" id="artistList" data-found="{{ 1 if found else 0 }}">
+  {% for g in groups %}
+  <details class="artist-group" data-key="{{ g.key }}"{% if found %} open{% endif %}>
+    <summary>
+      <span class="name">{{ g.artist }}</span>
+      <span class="gcovers" aria-hidden="true">{% for s in g.songs[:6] %}<i{% if s.has_cover %} style="background-image:url('/cover/{{ s.id }}')"{% endif %}>{% if not s.has_cover %}♪{% endif %}</i>{% endfor %}{% if g.songs|length > 6 %}<em>+{{ g.songs|length - 6 }}</em>{% endif %}</span>
+      <span class="gstat">{{ g.songs|length }} {{ g.songs|length|plural('песня', 'песни', 'песен') }}
+        · {% if g.plays %}🎤 {{ g.plays }} {{ g.plays|plural('запуск', 'запуска', 'запусков') }} · <span title="{{ g.last_played|when }}">{{ g.last_played|ago }}</span>{% else %}{{ _("ещё не пели") }}{% endif %}</span>
+      {% if g.songs|length > 1 %}<a class="btn small primary" href="/play/{{ g.songs[0].id }}?seq={{ g.seq }}&label={{ g.artist|urlencode }}&back=/" onclick="event.stopPropagation()" title="{{ _('Петь подряд все песни исполнителя в этом порядке') }}">▶ {{ _("Спеть все ({n})", n=g.songs|length) }}</a>{% else %}<a class="btn small primary" href="/play/{{ g.songs[0].id }}" onclick="event.stopPropagation()" title="{{ _('Петь: {t}', t=g.songs[0].title) }}">▶ {{ _("Спеть") }}</a>{% endif %}
+    </summary>
+    <div class="grid">{% for s in g.songs %}{% include "library_tile.html" %}{% endfor %}</div>
+  </details>
+  {% endfor %}
+</div>
+{% else %}
+<div class="grid">{% for s in songs %}{% include "library_tile.html" %}{% endfor %}</div>
+{% endif %}
+{% endif %}

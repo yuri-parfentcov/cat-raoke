@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Задачи") }} — Cat RaOke{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:12px">
+  <h1 style="margin:0">{{ _("Задачи") }}</h1>
+  <div style="flex:0"><form method="post" action="/jobs/clear" class="inline"><button class="btn small">{{ _("Очистить завершённые") }}</button></form></div>
+</div>
+<div id="jobs" hx-get="/jobs" hx-trigger="every 3s" hx-swap="innerHTML">{% include "jobs_table.html" %}</div>
+{% endblock %}

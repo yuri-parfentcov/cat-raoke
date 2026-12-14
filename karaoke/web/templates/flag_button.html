@@ -1,0 +1,3 @@
+<button class="btn small tile-btn flag{% if s.needs_redo %} on{% endif %}" type="button"
+        title="{% if s.needs_redo %}{% if s.redo_note %}{{ _('На переделку: {note} — нажмите, чтобы снять пометку', note=s.redo_note) }}{% else %}{{ _('На переделку — нажмите, чтобы снять пометку') }}{% endif %}{% else %}{{ _('Пометить: нужно переделать') }}{% endif %}"
+        hx-post="/songs/{{ s.id }}/flag" hx-vals='{"on": "{{ 0 if s.needs_redo else 1 }}", "fmt": "tile"}' hx-swap="outerHTML">🚩</button>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{ lang() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat RaOke — {{ _("телефон как микрофон") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<style>
+  .app-step { margin: 14px 0; }
+  .app-step .btn { display: block; text-align: center; font-size: 1.2rem; padding: 14px; }
+  .app-step .n { color: var(--muted); font-size: .867rem; margin-bottom: 6px; }
+  .addr { font-size: 1.333rem; font-weight: 700; user-select: all; }
+</style>
+</head>
+<body class="party">
+<main>
+  <img class="brand-logo" src="{{ asset('brand/logo-640.png') }}" alt="Cat RaOke">
+  <h1>{{ _("Телефон как микрофон") }}</h1>
+  <p>{{ _("Пойте в телефон — на экране караоке появится линия вашего голоса над нотами, а в конце песни очки. Голос в колонки не идёт: телефон только слушает.") }}</p>
+  {% if apk %}
+  <div class="app-step">
+    <div class="n">1. {{ _("Установите приложение (один раз)") }}</div>
+    <a class="btn" href="/app/karaoke-mic.apk" download>{{ _("Скачать приложение Cat RaOke для Android") }} · {{ apk_size }}</a>
+    <p class="muted" style="font-size:.867rem">{{ _("Если браузер предупредит о файле — «Всё равно скачать». Откройте скачанный файл; Android попросит разрешить установку из браузера — разрешите. Если Play Защита спросит — «Всё равно установить»: приложение не из магазина, его собрал этот сервер караоке.") }}</p>
+  </div>
+  <div class="app-step">
+    <div class="n">2. {{ _("Вернитесь на эту страницу и подключитесь") }}</div>
+    <a class="btn primary" href="karaokemic://connect?server={{ base | urlencode }}">{{ _("Подключить телефон") }}</a>
+    <p class="muted" style="font-size:.867rem">{{ _("Приложение откроется, спросит доступ к микрофону и подключится само.") }}
+      {{ _h('Или введите в нём адрес: <span class="addr">{addr}</span>', addr=base_short) }}{% if ip_short %}
+      {{ _h('(не подключается — <span class="addr">{addr}</span>)', addr=ip_short) }}{% endif %}</p>
+  </div>
+  {% else %}
+  <p class="card">{{ _("Приложение для Android готовится и скоро появится здесь.") }}<br>
+     <span class="muted">{{ _h("Адрес сервера для него: <b>{addr}</b>", addr=base_short) }}</span></p>
+  {% endif %}
+  <p class="muted" style="font-size:.867rem">{{ _("Телефон должен быть в той же Wi-Fi сети, что и караоке. До 4 телефонов одновременно. iPhone пока не поддерживается.") }}</p>
+</main>
+</body>
+</html>

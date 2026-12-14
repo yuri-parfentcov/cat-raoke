@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Текст: {artist} — {title}", artist=song.artist, title=song.title) }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('editor.css') }}">{% endblock %}
+{% block content %}
+<p class="ed-back"><a href="/songs/{{ song.id }}">← {{ song.artist }} — {{ song.title }}</a></p>
+<h1>{{ _("✎ Текст песни") }}</h1>
+
+{% if err %}<p class="note warn">{{ err }}</p>{% endif %}
+{% if saved %}<p class="note ok">{% if changed or removed %}{{ _("Сохранено: слов на прежнем месте — {kept}, новых или исправленных — {changed}, убрано — {removed}.", kept=kept, changed=changed, removed=removed) }}{% else %}{{ _("Сохранено — изменений в словах нет.") }}{% endif %}</p>{% endif %}
+{% if undone %}<p class="note ok">{{ _("Возвращена версия, какой песня была до {what}.", what=kind_text.get(undone, undone)) }}</p>{% endif %}
+
+<nav class="ed-tabs" id="edTabs">
+  <a href="?tab=words" data-tab="words" {% if tab == 'words' %}class="on"{% endif %}>{{ _("Слова") }}</a>
+  <a href="?tab=sync" data-tab="sync" {% if tab == 'sync' %}class="on"{% endif %}>{{ _("Синхронизация") }}</a>
+  <a href="?tab=realign" data-tab="realign" {% if tab == 'realign' %}class="on"{% endif %}>{{ _("Заново по тексту") }}</a>
+  <form method="post" action="/songs/{{ song.id }}/edit/undo" class="ed-undo" id="edUndo" {% if not undo %}hidden{% endif %}>
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <button class="btn small" title="{{ undo.title if undo else '' }}">{{ undo.label if undo else '' }}</button>
+    <span class="muted" title="{{ undo.when if undo else '' }}">{{ undo.ago if undo else '' }}</span>
+  </form>
+</nav>
+
+<section class="card ed-pane" data-pane="words" {% if tab != 'words' %}hidden{% endif %}>
+  <p class="muted ed-hint">{{ _("Исправьте слова как в обычном тексте: одна строка здесь — одна строка на экране караоке. Слова, которые остались, сохраняют своё время и ноты. Новое или исправленное слово занимает место прежнего или паузу рядом — если оно попало не туда, поправьте строку во вкладке «Синхронизация».") }}</p>
+  <form method="post" action="/songs/{{ song.id }}/edit/words" id="wordsForm">
+    <input type="hidden" name="v" value="{{ v }}">
+    <textarea name="text" class="ed-text" rows="{{ [[text.count('\n') + 2, 8]|max, 30]|min }}" spellcheck="true">{{ text }}</textarea>
+    <div class="ed-actions">
+      <button class="btn primary">{{ _("Сохранить") }}</button>
+      <button class="btn" type="reset">{{ _("Отменить правки") }}</button>
+      <span class="muted" id="wordsDirty" hidden>{{ _("есть несохранённые правки") }}</span>
+    </div>
+  </form>
+</section>
+
+<section class="card ed-pane" data-pane="sync" {% if tab != 'sync' %}hidden{% endif %}
+         id="sync" data-song="{{ song.id }}">
+  <p class="muted ed-hint">{{ _("Включите песню и нажимайте Enter в начале каждой строки — она встанет на это место, и выделится следующая. Строку можно перетащить на дорожке голоса или потянуть за край, чтобы растянуть.") }}
+    {{ _("Если съехал весь остаток песни (например, со второго куплета), включите «⇉ И все следующие»: строка будет двигаться вместе со всеми следующими — поставьте на место первую, остальные приедут с ней.") }}</p>
+  <div class="ed-player">
+    <button class="btn primary" type="button" id="syPlay">{{ _("▶ Играть") }}</button>
+    <button class="btn" type="button" id="syTap" title="{{ _('Enter; Shift+Enter — сдвинуть и все строки после неё') }}">{{ _("⤓ Строка начинается сейчас") }}</button>
+    <button class="btn" type="button" id="syLine" title="R">{{ _("🔁 Прослушать строку") }}</button>
+    <label class="ed-all" title="{{ _('Enter, ← → и перетаскивание двигают выбранную строку вместе со всеми строками после неё. Без галочки то же делает Shift.') }}">
+      <input type="checkbox" id="syAll"> {{ _("⇉ И все следующие") }}</label>
+    <label class="ed-speed">{{ _("Скорость") }} <select id="sySpeed">
+      <option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></label>
+    <span class="ed-time" id="syTime">0:00.0</span>
+    <span class="ed-spacer"></span>
+    <button class="btn" type="button" id="syUndo" disabled title="Ctrl+Z">{{ _("↶ Шаг назад") }}</button>
+    <button class="btn primary" type="button" id="sySave" disabled title="Ctrl+S">{{ _("Сохранить") }}</button>
+  </div>
+  <audio id="syAudio" preload="auto" src="/media/{{ song.id }}/original"></audio>
+  <div class="ed-wave" id="syWave"><canvas id="syCanvas"></canvas><div class="ed-wave-msg muted" id="syWaveMsg">{{ _("⏳ загружаю дорожку голоса…") }}</div></div>
+  <input type="range" id="syScroll" class="ed-scroll" min="0" max="1000" value="0" aria-label="{{ _('Прокрутка') }}">
+  <p class="muted ed-keys">{{ _("Клавиши: Пробел — играть / пауза · Enter — строка начинается сейчас · ← → — сдвинуть строку на 0,1 с (с Shift — и все следующие) · ↑ ↓ — выбрать строку · R — прослушать строку · колесо мыши — прокрутка, с Ctrl — масштаб.") }}</p>
+  <p class="ed-status" id="syStatus" aria-live="polite"></p>
+  <ol class="ed-lines" id="syLines"></ol>
+</section>
+
+<section class="card ed-pane" data-pane="realign" {% if tab != 'realign' %}hidden{% endif %}>
+  <p class="muted ed-hint">{{ _("Вставьте весь текст песни — обычный или LRC с временем строк. Время каждого слова и ноты найдутся заново по голосу этой записи (скачивать и разделять её ещё раз не нужно). Это займёт несколько минут; прежняя версия сохранится — её можно вернуть кнопкой «Вернуть как было». Если какая-то строка всё же встанет мимо, её быстро поправить во вкладке «Синхронизация».") }}</p>
+  {% if realign_job %}<p class="note">{{ _h('Пересчёт уже идёт: <a href="/jobs/{id}">задача #{id}</a>.', id=realign_job.id) }}</p>{% endif %}
+  <form method="post" action="/songs/{{ song.id }}/edit/realign">
+    <textarea name="text" class="ed-text" rows="16" required placeholder="{{ _('текст песни: строка — как строка на экране') }}">{{ text }}</textarea>
+    <div class="ed-actions">
+      <select name="language" title="{{ _('Язык, на котором поют — помогает распознаванию') }}">
+        {% for code, name in langs %}<option value="{{ code }}" {% if code and code == song.language %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <button class="btn primary">{{ _("Пересчитать время по этому тексту") }}</button>
+    </div>
+  </form>
+</section>
+
+<script src="{{ asset('editor.js') }}"></script>
+{% endblock %}

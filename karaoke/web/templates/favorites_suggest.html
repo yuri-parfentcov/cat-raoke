@@ -1,0 +1,17 @@
+{% if not artists %}<div class="muted" style="font-size:.867rem">{{ _("Никого не нашёл.") }}</div>{% endif %}
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+  {% for a in artists %}
+  <span style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:8px;background:var(--bg3);padding:4px 6px 4px 8px">
+    {% if a.picture_small %}<img src="{{ a.picture_small }}" width="24" height="24" style="border-radius:50%" alt="">{% endif %}
+    <span>{{ a.name }}</span><span class="muted" style="font-size:.8rem">{{ (a.nb_fan or 0)|num }}</span>
+    {% if a.id in fav_ids %}<span class="badge ok">{{ _("в любимых") }}</span>
+    {% else %}
+    <form hx-post="/favorites" hx-swap="none" style="margin:0" hx-on::after-request="this.outerHTML='<span class=&quot;badge ok&quot;>' + _('в любимых') + '</span>'">
+      <input type="hidden" name="deezer_id" value="{{ a.id }}"><input type="hidden" name="name" value="{{ a.name }}">
+      <input type="hidden" name="picture" value="{{ a.picture_medium or a.picture_small or '' }}"><input type="hidden" name="fans" value="{{ a.nb_fan or 0 }}">
+      <button class="btn small primary">☆ {{ _("В любимые") }}</button>
+    </form>
+    {% endif %}
+  </span>
+  {% endfor %}
+</div>

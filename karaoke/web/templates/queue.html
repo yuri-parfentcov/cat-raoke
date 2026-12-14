@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Очередь") }} — Cat RaOke{% endblock %}
+{% block content %}
+<div class="row" style="align-items:start">
+  <div style="flex:1">
+    <h1>{{ _("Кто поёт следующим") }}</h1>
+    <div id="queue" hx-get="/queue" hx-trigger="every 3s" hx-swap="innerHTML">{% include "queue_table.html" %}</div>
+  </div>
+  <div class="card" style="flex:0 0 260px; text-align:center">
+    <div class="qr"><img src="{{ qr }}" alt="QR" width="220" height="220"></div>
+    <p style="margin:10px 0 0"><b>{{ _("Гости:") }}</b>{% for g in guest_links %}<br><a href="{{ g.url }}">{{ g.text }}</a>{% endfor %}</p>
+    <p class="muted" style="font-size:.867rem">{{ _("Телефон в той же Wi-Fi сети → отсканировать → выбрать песню → «Спеть».") }}</p>
+  </div>
+</div>
+{% endblock %}

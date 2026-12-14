@@ -1,0 +1,32 @@
+{# /settings/addresses: where the karaoke opens now (the name checked from this computer) and what a restart changes #}
+<table class="addr-table">
+  {% if a.name_url %}
+  <tr>
+    <td class="muted">{{ _("По имени") }}</td>
+    <td><a href="{{ a.name_url }}"><b>{{ short(a.name_url) }}</b></a></td>
+    <td>{% if a.name_ok %}<span class="badge ok">{{ _("открывается") }}</span> <span class="muted">{{ a.name_host }} → {{ a.name_ip }}</span>
+      {%- else %}<span class="badge warn">{{ _("не открывается") }}</span> <span class="muted">{{ a.name_note() }}</span>{% endif %}</td>
+  </tr>
+  {% endif %}
+  {% for ip, adapter in a.ips %}
+  <tr>
+    <td class="muted">{{ _("По IP-адресу") if loop.first }}</td>
+    <td><a href="{{ url_for(ip, a.port) }}"><b>{{ short(url_for(ip, a.port)) }}</b></a></td>
+    <td>{% if loop.first %}<span class="badge ok">{{ _("открывается всегда") }}</span> {% endif %}<span class="muted">{{ adapter }}</span></td>
+  </tr>
+  {% else %}
+  <tr><td class="muted">{{ _("По IP-адресу") }}</td><td colspan="2"><span class="badge err">{{ _("компьютер не в сети") }}</span></td></tr>
+  {% endfor %}
+</table>
+{% if a.ips %}<div class="muted" style="font-size:.867rem">{{ _("QR-коды для телефонов ведут на IP-адрес: телефоны с «частным DNS» имя из роутера не находят. IP выдаёт роутер — если он сменится, здесь появится новый.") }}</div>{% endif %}
+{% if after %}
+<div class="note warn" id="restart-box">
+  {{ _("Сервер сейчас работает на порту {running}. Порт {want} заработает после перезапуска:", running=running, want=want) }}
+  {% for x in [after.name_url, after.ip_url] if x %}<b>{{ short(x) }}</b>{% if not loop.last %} · {% endif %}{% endfor %}
+  {% if tray %}
+  <div style="margin-top:8px"><button type="button" class="btn primary" hx-post="/settings/restart" hx-target="#restart-box" hx-swap="outerHTML"{% if active_jobs %} hx-confirm="{{ _('Идёт обработка песен ({n}) — перезапуск её прервёт. Перезапустить сервер?', n=active_jobs) }}"{% endif %}>{{ _("Перезапустить сервер") }}</button></div>
+  {% else %}
+  <div class="muted">{{ _("Перезапустите сервер: в окне приложения у часов или заново запустите karaoke serve.") }}</div>
+  {% endif %}
+</div>
+{% endif %}

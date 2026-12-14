@@ -1,0 +1,366 @@
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from karaoke import ultrastar as us
+from karaoke.config import Settings
+from karaoke.pipeline import usdb
+from karaoke.pipeline.assemble import assemble
+from karaoke.pipeline.fetch import Acquired, youtube_id
+from karaoke.pipeline.separate import Stems
+
+ROW_HTML = (
+    '<tr class="list_tr1" data-songid="1234" data-lastchange="1700000000" onclick="x">\n'
+    '<td><audio><source src="data/sample.mp3"></audio></td>'
+    '<td><img src="data/cover/1234.jpg"></td>'
+    "<td>Queen</td>\n"
+    '<td><a href="?link=detail&id=1234">Bohemian Rhapsody</a></td>\n'
+    "<td>Rock</td>\n<td>1975</td>\n<td>SingStar</td>\n<td>Yes</td>\n<td>English</td>\n<td>someone</td>\n"
+    '<td><img src="images/star.png"><img src="images/star.png"><img src="images/half_star.png"></td>\n'
+    "<td>4321</td></tr>"
+)
+
+
+def test_usdb_row_regex():
+    m = usdb.SONG_LIST_ROW_REGEX.search(ROW_HTML)
+    assert m, "row regex did not match"
+    s = usdb.UsdbClient._row(m)
+    assert (s.song_id, s.artist, s.title, s.language) == (1234, "Queen", "Bohemian Rhapsody", "English")
+    assert s.golden_notes and s.rating == 2.5 and s.views == 4321
+    assert s.cover_url == usdb.BASE_URL + "data/cover/1234.jpg"
+
+
+def test_youtube_id():
+    assert youtube_id("https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1") == "jNQXAC9IVRw"
+    assert youtube_id("https://youtu.be/jNQXAC9IVRw") == "jNQXAC9IVRw"
+    assert youtube_id("jNQXAC9IVRw") == "jNQXAC9IVRw"
+    assert youtube_id("not a url") is None
+
+
+def test_meta_tag():
+    assert us.parse_meta_tag("a=abc,v=def,co=https://x/y.jpg") == {"a": "abc", "v": "def", "co": "https://x/y.jpg"}
+    assert us.parse_meta_tag("Artist - Title.mp4") == {}
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg required")
+def test_assemble_builds_song_folder(tmp_path: Path):
+    def wav(name: str) -> Path:
+        p = tmp_path / name
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                        "-ac", "2", "-ar", "44100", str(p)], check=True)
+        return p
+
+    src, voc, ins = wav("src.wav"), wav("voc.wav"), wav("ins.wav")
+    settings = Settings()
+    settings.raw["paths"]["songs"] = str(tmp_path / "songs")
+    settings.raw["pipeline"]["guide_vocal_db"] = "-12"
+    settings.ensure_dirs()
+    song = us.parse("#TITLE:T\n#ARTIST:A\n#BPM:300\n#GAP:100\n#VIDEO:a=x\n#ENCODING:UTF8\n: 0 4 5 la\nE\n")
+    acq = Acquired(wav=src, original=src, artist="Ignored", title="Ignored", cover=None, duration=1.0, yt_id="x")
+    res = assemble(song, acq, Stems(voc, ins), tmp_path / "work", settings, lambda m: None, notes_source="usdb")
+    assert res.folder.name == "A - T"
+    names = {p.name for p in res.folder.iterdir()}
+    assert names == {"A - T.txt", "A - T.mp3", "A - T [VOC].mp3", "A - T [INSTR].mp3"}
+    out = us.load(res.txt)
+    assert out.get("VERSION") == "1.1.0"
+    assert out.get("AUDIO") == "A - T.mp3" and out.get("MP3") == "A - T.mp3"
+    assert out.get("INSTRUMENTAL") == "A - T [INSTR].mp3" and out.get("VOCALS") == "A - T [VOC].mp3"
+    assert "VIDEO" not in out.headers and "ENCODING" not in out.headers and "COVER" not in out.headers
+    assert out.notes[0].text == "la"
+    # re-assembling replaces the folder instead of duplicating it
+    assemble(song, acq, Stems(voc, ins), tmp_path / "work", settings, lambda m: None, notes_source="usdb")
+    assert len(list((tmp_path / "songs").iterdir())) == 1
+
+
+def test_long_title_fits_windows_path(tmp_path: Path):
+    artist = "Karting-Gusteshov-про картинг"
+    title = "Всем детям бывшей СССР посвящается «Я тебе, конечно, верю, разве могут быть сомненья»"
+    base = us.song_basename(artist, title)
+    assert len(base) <= us.MAX_BASENAME and base.startswith("Karting-Gusteshov-про картинг - Всем детям")
+    assert base == us.song_basename(artist, title)  # a redo lands in the same folder
+    assert base != us.song_basename(artist, title + " (live)")  # ... and another song does not
+    assert len(rf"D:\karaoke\songs\{base}\{base} [INSTR].flac") < 260
+    assert us.song_basename("A", "T/?") == "A - T__"
+
+
+def test_translit():
+    assert usdb.translit("Руки Вверх!") == "Ruki Vverkh!"
+    assert usdb.has_cyrillic("Кино") and not usdb.has_cyrillic("Kino")
+
+
+def test_clean_hallucinations():
+    from karaoke.pipeline.transcribe import clean_hallucinations
+
+    song = us.parse("#TITLE:T\n#ARTIST:A\n#BPM:300\n#GAP:0\n"
+                    ": 0 2 1 Суб~\n: 2 2 1 титры \n- 5\n: 6 2 1 Я \n: 8 2 1 пою\n- 11\n"
+                    ": 12 2 1 Thanks \n: 14 2 1 for \n: 16 2 1 watching\nE\n")
+    removed = clean_hallucinations(song)
+    assert removed == 5
+    assert [n.text for n in song.notes] == ["Я ", "пою"]
+    assert not isinstance(song.body[0], us.LineBreak)
+    assert us.dumps(song).count("- ") == 0
+
+
+def test_clean_hallucinations_takes_continuations_and_split_words():
+    from karaoke.pipeline.transcribe import clean_hallucinations
+
+    song = us.parse("#TITLE:T\n#ARTIST:A\n#BPM:300\n#GAP:0\n"
+                    ": 0 2 1 Суб\n: 2 2 1 ~\n: 4 2 1 тит\n: 6 2 1 ~ \n- 9\n: 10 2 1 ры\n: 12 2 1 ~\n- 15\n"
+                    ": 16 2 1 Я \n: 18 2 1 пою\n: 20 2 1 ~\nE\n")
+    clean_hallucinations(song)
+    assert [n.text for n in song.notes] == ["Я ", "пою", "~"]
+    assert isinstance(song.body[0], us.Note)
+
+
+def test_lyrics_parsing():
+    from karaoke.pipeline.lyrics import parse_lrc, parse_manual, parse_plain
+
+    lrc = "[00:12.50]Первая строка\n[00:15.00][01:02.30]Припев\n[Chorus]\n\n[00:20.1]Третья"
+    lines = parse_lrc(lrc)
+    assert [(l["text"], l["start"]) for l in lines] == [("Первая строка", 12500), ("Припев", 15000), ("Третья", 20100), ("Припев", 62300)]
+    assert lines[0]["end"] == 15000 and lines[-1]["end"] is None
+    plain = parse_plain("Строка один\n\n[Verse 1]\nПрипев:\nСтрока два  ")
+    assert [l["text"] for l in plain] == ["Строка один", "Припев:", "Строка два"]
+    assert parse_manual(lrc).source == "manual-lrc" and parse_manual("just text").source == "manual"
+
+
+def test_lyrics_candidate_matching():
+    from karaoke.pipeline.lyrics import _extra_words
+
+    assert _extra_words("София Ротару", "Аист на крыше (Remake)", "София Ротару", "Аист на крыше") == 0
+    assert _extra_words("Земфира", "ХОЧЕШЬ?", "ХОЧЕШЬ?", "Земфира") == 0               # swapped fields
+    assert _extra_words("Земфира", "Хочешь?", "zemfira", "Земфира — Хочешь? (Official Video)") == 0
+    assert _extra_words("Линда", "Отпусти меня", "Linda", "Отпусти меня") == 0          # transliteration
+    assert _extra_words("Линда", "Отпусти меня", "Валерия", "Отпусти меня") is None    # another artist
+    assert _extra_words("Земфира", "Хочешь?", "Земфира", "Кто?") is None
+    assert _extra_words("Алексей Глызин", "Доплыву до буйка", "Алексей Глызин", "Доплыву до буйка Live") == 1
+    # lyric sites shorten titles: one missing word allowed in loose mode, never a short one
+    assert _extra_words("Каролина", "Наш звёздный вечер", "karolina", "Звездный вечер") is None
+    assert _extra_words("Каролина", "Наш звёздный вечер", "karolina", "Звездный вечер", loose=True) == 2
+    assert _extra_words("ВИА ГРА", "Я не вернусь", "via gra", "Я вернусь", loose=True) is None
+
+
+def test_expand_sections():
+    from karaoke.pipeline.lyrics import expand_sections
+
+    verses = [["Куплет 1:", "Первая строка", "Вторая строка"],
+              ["Припев:", "Припевная раз", "Припевная два"],
+              ["Третья строка"],
+              ["Припев."],
+              ["Четвёртая", "Припев: Инлайн начало", "Инлайн конец", "Припев 2 раза"]]
+    assert expand_sections(verses) == [
+        "Первая строка", "Вторая строка", "Припевная раз", "Припевная два", "Третья строка",
+        "Припевная раз", "Припевная два", "Четвёртая", "Инлайн начало", "Инлайн конец",
+        "Инлайн начало", "Инлайн конец", "Инлайн начало", "Инлайн конец"]
+
+
+def test_usdb_down_falls_back_to_auto_notes():
+    import httpx
+    import pytest
+
+    from karaoke.pipeline.common import PipelineError
+    from karaoke.pipeline.prepare import SongRequest, find_usdb_notes, usdb_call
+
+    class Down:
+        def find_best_match(self, artist, title):
+            raise httpx.ConnectError("[WinError 10061] No connection could be made")
+
+    class Found:
+        def find_best_match(self, artist, title):
+            class M:
+                song_id, artist, title, rating, views = 42, "A", "B", 5, 100
+            return M()
+
+    logs = []
+    req = SongRequest(kind="url", ref="x", notes="prefer_usdb")
+    assert find_usdb_notes(Down(), req, "A", "B", logs.append) is None          # job goes on with auto notes
+    assert "USDB unreachable" in logs[-1]
+    with pytest.raises(PipelineError, match="USDB .* недоступен"):
+        find_usdb_notes(Down(), SongRequest(kind="url", ref="x", notes="usdb_only"), "A", "B", logs.append)
+    assert find_usdb_notes(Down(), SongRequest(kind="url", ref="x", usdb_id=7), "A", "B", logs.append) == 7
+    assert find_usdb_notes(Found(), req, "A", "B", logs.append) == 42
+    assert find_usdb_notes(None, req, "A", "B", logs.append) is None
+    with pytest.raises(PipelineError, match="недоступен"):
+        usdb_call(lambda: (_ for _ in ()).throw(httpx.ReadTimeout("timed out")))
+    assert usdb_call(lambda: 5) == 5
+
+
+def test_lrc_of_another_length_is_passed_for_checking():
+    """An LRC 10–30 s off the recording's length (often only a longer fade-out) keeps its timing, marked "check";
+    closer — trusted as before; further off — words only."""
+    from karaoke.pipeline.lyrics import _Candidate
+
+    lrc = "[00:42.67]Сон растворился в темноте\n[00:45.06]Я опять иду к тебе\n[04:03.50]О Бамбино"
+    for dur, source, check in [(240.0, "lrclib-synced", False), (226.0, "lrclib-synced-check", True),
+                               (200.0, "lrclib-plain", False)]:
+        lyr = _Candidate("lrclib", "1", "КАР-МЭН", "Чао, бамбино", dur, 0, synced=lrc).to_lyrics(236.6)
+        assert lyr.source == source, dur
+        assert all(bool(l.get("check")) == check for l in lyr.lines), dur
+        assert lyr.synced == (source != "lrclib-plain")
+
+
+def _lrc_song(n=20, first=40.0, step=3.0, check=True):
+    return [{"text": f"строка {i}", "start": int((first + step * i) * 1000), "end": int((first + step * (i + 1)) * 1000),
+             **({"check": True} if check else {})} for i in range(n)]
+
+
+def test_lrc_fixes_chorus_lines_anchored_to_the_wrong_repeat():
+    """«Чао, бамбино» (2026-12-13): the chorus repeats; Whisper tied a few of its lines to the next repetition and the
+    rest got crammed. The LRC (2.7 s earlier in this recording, longer fade-out) puts them right."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import apply_lrc
+
+    lines = _lrc_song()
+    lrc = [(l["start"] / 1000 - 2.7, l["end"] / 1000 - 2.7) for l in lines]
+    total = lrc[19][0] + 0.3                              # the LRC's last line is after this recording's end
+    raw = [(s + 0.2, s + 2.0) for s, _ in lrc[:14]]       # 14 anchors agree (shift −2.7 ± 0.2)
+    raw += [(s + 7.5, s + 9.0) for s, _ in lrc[14:17]]    # 3 tied to the next chorus repeat
+    raw += [None, None, None]                             # 2 not heard, 1 past the end
+    out, anchored = apply_lrc(lines, raw, total)
+    assert out[0] == pytest.approx((lrc[0][0] + 0.2, lrc[0][1] + 0.2))        # every line: its LRC slot, shifted
+    assert all(abs(out[k][0] - (lrc[k][0] + 0.2)) < 0.01 for k in range(14, 19))  # wrong / missing → LRC + the median shift
+    assert out[19] is None and anchored == 19                                  # past the end: placed later
+
+
+def test_lrc_of_another_length_needs_the_transcript_to_agree():
+    from karaoke.pipeline.align_lyrics_helper import apply_lrc
+
+    lines = _lrc_song()
+    lrc = [(l["start"] / 1000 - 2.7, l["end"] / 1000 - 2.7) for l in lines]
+    raw = [(s + 0.2, s + 2.0) for s, _ in lrc[:12]] + [(s + 9.0, s + 10.0) for s, _ in lrc[12:20]]   # 12/20 = 60 %
+    out, _ = apply_lrc(lines, raw, 200.0)
+    assert out == raw                                     # "check": 60 % is not enough → timing dropped
+    out, _ = apply_lrc(_lrc_song(check=False), raw, 200.0)
+    assert out[19] != raw[19]                             # an LRC of the same length: 60 % is enough, as before
+
+
+def test_lrc_lines_follow_the_nearest_anchors_and_ignore_a_bad_end():
+    """A take that drifts 1 s over the song: each LRC line moves with its nearest anchors. An anchor whose start
+    agrees but whose end ran into the next line (a word tied to the next chorus repeat) does not stretch its line."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import apply_lrc
+
+    lines = _lrc_song(n=30, check=False)
+    lrc = [(l["start"] / 1000, l["end"] / 1000) for l in lines]
+    drift = [-2.0 - k / 29 for k in range(30)]                                       # −2.0 … −3.0 s
+    raw = [(s + d, s + d + 1.5) for (s, _), d in zip(lrc, drift)]
+    raw[15] = (raw[15][0], raw[15][0] + 6.0)                                         # the end 3 s into the next lines
+    out, _ = apply_lrc(lines, raw, 300.0)
+    for k in (0, 15, 29):
+        assert out[k][0] == pytest.approx(lrc[k][0] + drift[k], abs=0.15), k
+    assert out[15][1] == pytest.approx(lrc[15][1] + drift[15], abs=0.15)              # ends where the next line starts
+
+
+def _sung(text, t0, step=0.5):
+    return [(w, t0 + i * step, t0 + i * step + 0.4) for i, w in enumerate(text.split())]
+
+
+def _lost_chorus_song():
+    """«Чао, бамбино» in miniature: the chorus is sung four times; in the 3rd one Whisper loops («brrrr…» over the
+    passage, the word before it stretched over it too) and hears none of its words."""
+    a, b, c, d, e = "ciao bambino", "sing senorina", "give me a chance", "farewell forget the dream", "my heart to you"
+    chorus = [a, b, c, a, b, d, e]
+    lyric = ["first verse words here", "second verse line again"] + chorus * 3 + chorus[:6] + [a, "i love you"]
+    trans = _sung(lyric[0], 2) + _sung(lyric[1], 5)
+    t = 20
+    for line in chorus:
+        trans += _sung(line, t)
+        t += 2.5
+    t = 40
+    for line in [a, b, c, "everybody dance with me and you"]:   # the backing vocal heard instead of the lead
+        trans += _sung(line, t)
+        t += 2.5
+    trans += [("you", 50.0, 61.0), ("brrrrrrrrrrrr", 61.0, 75.0)]
+    t = 100                                                      # the 4th chorus after a break, half misheard
+    for line in ["ciao bambina", "crying senora", "me a chance", "ciao bambina", "crying senora", d, a, "i love you"]:
+        trans += _sung(line, t)
+        t += 2.5
+    voiced = [False] * 1300                                      # 0.1 s frames
+    for _, s, e in trans:
+        for f in range(int(s * 10), min(int(e * 10) + 1, int(s * 10) + 5)):
+            voiced[f] = True
+    for f in range(500, 760):                                    # the lost chorus is sung 50–76 s
+        voiced[f] = True
+    return [{"text": t} for t in lyric], trans, voiced
+
+
+def test_whisper_loop_is_dropped_and_its_hole_found():
+    from karaoke.pipeline.align_lyrics_helper import clean_transcript, hole_slots, transcript_holes
+
+    lines, trans, voiced = _lost_chorus_song()
+    clean = clean_transcript(trans)
+    assert not any(w.startswith("brrr") for w, _, _ in clean)
+    assert ("you", 50.0, 54.0) in clean                          # stretched over the hole → cut to WORD_MAX_S
+    piled = [(w, 257.0 + 0.1 * i, 257.1 + 0.1 * i) for i, w in enumerate("you take my self control you take".split())]
+    sung = _sung("i live among the creatures of the night", 260.0, 0.35)   # fast, but singable
+    assert clean_transcript(piled + sung) == sung                # 7 words in 0.7 s: the word alignment piled them up
+    holes = transcript_holes(clean, voiced)
+    lost = [h for h in holes if h[0] <= 55.0 and h[1] >= 76.0]
+    assert len(lost) == 1 and lost[0][2] >= 20.0                 # 21 s of singing without a word
+    slots = hole_slots(holes, voiced)
+    assert len(slots) >= 50 and all(54.0 <= t <= 100.0 for t in slots)
+
+
+def test_lines_whisper_lost_are_not_tied_to_the_next_repeat():
+    """Before: the lost chorus's lines took words of the heard half and of the stretched «you» (wrong times) and the
+    rest were squeezed. Now they stay unanchored (placed later by their text) and the next repeat keeps its lines."""
+    from karaoke.pipeline.align_lyrics_helper import anchor_lines, clean_transcript, hole_slots, transcript_holes
+
+    lines, trans, voiced = _lost_chorus_song()
+    old, _ = anchor_lines(lines, trans)
+    assert old[22] is not None and old[22][0] == 50.0            # the bug: «my heart to you» on the stretched word
+    clean = clean_transcript(trans)
+    raw, _ = anchor_lines(lines, clean, hole_slots(transcript_holes(clean, voiced), voiced))
+    assert raw[9][0] == 40.0 and raw[11][0] == 45.0              # the heard half of the 2nd chorus
+    assert all(raw[k] is None for k in range(12, 23))            # the rest and the lost 3rd chorus: not heard
+    assert raw[23][0] == 100.0 and raw[28][0] == 112.5 and raw[30][0] == 117.5   # the 4th chorus: its own lines
+
+
+def test_unheard_lines_are_placed_by_aligning_their_text(monkeypatch):
+    import pytest
+
+    import karaoke.pipeline.align_lyrics_helper as H
+
+    lines = [{"text": t} for t in ["la la", "uno dos", "tres cuatro", "cinco", "fin fin"]]
+    raw = [(10.0, 12.0), None, None, None, (60.0, 62.0)]
+    spread = [(10.0, 12.0), (12.0, 14.0), (14.0, 16.0), (16.0, 17.0), (60.0, 62.0)]
+    calls = []
+
+    def fake_ctc(text, t0, t1, audio, model_a, meta):
+        calls.append((text, t0, t1))
+        # "uno dos" sung at 30 s, "tres cuatro" not found (None), "cinco" at 40 s
+        return ([(30.0 + 0.3 * i, 30.2 + 0.3 * i) for i in range(6)] + [None] * 10
+                + [(40.0 + 0.3 * i, 40.2 + 0.3 * i) for i in range(5)])
+
+    monkeypatch.setattr(H, "ctc_chars", fake_ctc)
+    out, placed = H.place_runs(lines, raw, spread, None, None, None)
+    assert calls == [("uno dos tres cuatro cinco", 12.0, 60.0)]  # one alignment over the whole gap
+    assert placed == 3 and out[0] == raw[0] and out[4] == raw[4]
+    assert out[1] == pytest.approx((30.0, 31.7)) and out[3] == pytest.approx((40.0, 41.4))
+    assert out[1][1] <= out[2][0] < out[2][1] <= out[3][0]       # the one not found: between its neighbours
+
+    def piled(text, t0, t1, audio, model_a, meta):  # «Hijo de la luna»: the whole run in about a second
+        return [(30.0 + 0.055 * i, 30.03 + 0.055 * i) for i in range(21)]  # each line alone would pass
+
+    monkeypatch.setattr(H, "ctc_chars", piled)
+    out, placed = H.place_runs(lines, raw, spread, None, None, None)
+    assert out == spread and placed == 0                         # not believed → the spread stays
+
+    def broken(*a):
+        raise RuntimeError("no model")
+
+    monkeypatch.setattr(H, "ctc_chars", broken)
+    out, placed = H.place_runs(lines, raw, spread, None, None, None)
+    assert out == spread and placed == 0                         # alignment failed → the spread stays
+
+
+def test_language_names_become_codes():
+    from karaoke.pipeline.transcribe import lang_code
+
+    assert [lang_code(v) for v in ("English", "Spanish", " ru ", "pt-BR", "", None, "Klingon", "auto")] == \
+        ["en", "es", "ru", "pt", "", "", "", ""]

@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+/build/
+/dist/
+
+# this machine's library, jobs, the UltraSinger clone and settings (settings.toml holds the USDB login)
+songs/
+inbox/
+work/
+tools/UltraSinger/
+data/
+settings.toml
+
+# Android: the signing key and its password must never leave this computer; build output
+android/keystore/
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.jks
+*.keystore
+*.apk
+
+# editors and OS
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini
+
+# branding: the image generator's rejected variants (make_assets.py uses the *_3 originals)
+branding/*/*_1.png
+branding/*/*_2.png
+branding/logo/variants-on-themes.png

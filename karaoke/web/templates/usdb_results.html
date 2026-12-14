@@ -1,0 +1,21 @@
+{% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+{% if results %}
+<table>
+  <tr><th>#</th><th>{{ _("Исполнитель") }}</th><th>{{ _("Название") }}</th><th>{{ _("Язык") }}</th><th>{{ _("Рейтинг") }}</th><th>{{ _("Просм.") }}</th><th></th></tr>
+  {% for r in results %}
+  <tr>
+    <td class="muted">{{ r.song_id }}</td>
+    <td>{{ r.artist }}</td>
+    <td>{{ r.title }}{% if r.edition %} <span class="muted" style="font-size:.8rem">{{ r.edition }}</span>{% endif %}</td>
+    <td>{{ r.language }}</td>
+    <td>{{ "★" * (r.rating|int) }}{% if r.rating % 1 %}½{% endif %}</td>
+    <td>{{ r.views }}</td>
+    <td>
+      {% if r.song_id in in_library %}<span class="badge ok">{{ _("в библиотеке") }}</span>
+      {% elif r.song_id in queued %}<span class="badge acc">{{ _("в очереди") }}</span>
+      {% else %}<form class="inline" method="post" action="/add/usdb" hx-post="/add/usdb" hx-swap="outerHTML"><input type="hidden" name="ids" value="{{ r.song_id }}"><button class="btn small primary">{{ _("Добавить") }}</button></form>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% elif not error %}<p class="muted">{{ _("Ничего не найдено.") }}</p>{% endif %}

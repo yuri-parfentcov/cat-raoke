@@ -1,0 +1,29 @@
+{% if not jobs %}<div class="card muted">{{ _("Очередь пуста.") }}</div>{% else %}
+{% set KIND = {"usdb": "USDB", "url": "YouTube", "file": _("файл"), "search": _("каталог → YouTube"), "realign": _("время по тексту")} %}
+{% set CLS = {"queued": "", "running": "acc", "done": "ok", "failed": "err", "cancelled": ""} %}
+<table>
+  <tr><th>#</th><th>{{ _("Песня / источник") }}</th><th>{{ _("Статус") }}</th><th>{{ _("Шаг") }}</th><th></th></tr>
+  {% for j in jobs %}
+  <tr>
+    <td class="muted">{{ j.id }}</td>
+    <td>
+      <a href="/jobs/{{ j.id }}">{{ j.label or j.ref }}</a>
+      <div class="muted" style="font-size:.8rem">{{ KIND.get(j.kind, j.kind) }}{% if j.kind != 'realign' %} · {{ j.ref|truncate(60) }} · {{ _("ноты: {p}", p=j.notes_policy) }}{% endif %}{% if j.language %} · {{ _("язык: {lang}", lang=j.language) }}{% endif %}</div>
+      {% if j.error %}<div style="color:var(--err);font-size:.867rem">{{ j.error|truncate(200) }}</div>{% endif %}
+    </td>
+    <td>
+      <span class="badge {{ CLS.get(j.status, '') }}">{{ STATUS_LABELS.get(j.status, j.status) }}</span>
+      {% if j.song_id %}<div><a href="/songs/{{ j.song_id }}" style="font-size:.867rem">{{ _("открыть песню") }}</a></div>{% endif %}
+    </td>
+    <td style="min-width:160px">
+      {% if j.status == "running" %}{{ STEP_LABELS.get(j.step, j.step) }} <span class="muted" style="font-size:.8rem">· {{ j.elapsed }}</span><div class="progress"><div style="width:{{ j.percent }}%"></div></div>{% if j.detail %}<div class="muted" style="font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">{{ j.detail }}</div>{% endif %}{% elif j.elapsed %}<span class="muted" style="font-size:.8rem">{{ j.elapsed }}</span>{% endif %}
+    </td>
+    <td style="white-space:nowrap">
+      {% if j.status in ("queued", "running") %}<form class="inline" method="post" action="/jobs/{{ j.id }}/cancel"><button class="btn small">{{ _("Отменить") }}</button></form>{% endif %}
+      {% if j.status in ("failed", "cancelled") %}<form class="inline" method="post" action="/jobs/{{ j.id }}/retry"><button class="btn small">{{ _("Повторить") }}</button></form>{% endif %}
+      {% if j.status != "running" %}<form class="inline" method="post" action="/jobs/{{ j.id }}/delete"><button class="btn small danger">✕</button></form>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}

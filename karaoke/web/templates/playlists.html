@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Плейлисты") }} — Cat RaOke{% endblock %}
+{% block content %}
+<style>
+  .pl-layout { display: grid; grid-template-columns: 260px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .pl-layout { grid-template-columns: 1fr; } }
+  .pl-side .item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--fg); }
+  .pl-side .item:hover { background: var(--bg3); }
+  .pl-side .item.active { background: var(--acc-bg); }
+  .pl-side .item .n { margin-left: auto; color: var(--muted); font-size: .8rem; }
+  .pl-rows { list-style: none; margin: 0; padding: 0; }
+  .pl-rows li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; }
+  .pl-rows li:hover { background: var(--bg3); }
+  .pl-rows li.dragging { opacity: .4; }
+  .pl-rows li.over { border-color: var(--accent2); }
+  .pl-rows .grip { cursor: grab; color: var(--muted); user-select: none; }
+  .pl-rows .cov { width: 44px; height: 44px; border-radius: 6px; background: var(--bg3) center/cover; flex: none; }
+  .pl-rows .txt { flex: 1; min-width: 0; }
+  .pl-rows .txt .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-rows .txt .a { color: var(--muted); font-size: .867rem; }
+  .pl-name { font-size: 1.467rem; font-weight: 700; background: transparent; border: 1px solid transparent; color: var(--fg); padding: 2px 6px; border-radius: 6px; width: auto; min-width: 200px; }
+  .pl-name:hover, .pl-name:focus { border-color: var(--line2); background: var(--bg2); }
+</style>
+<h1>{{ _("Плейлисты") }}</h1>
+<div class="pl-layout">
+  <div class="card pl-side" style="padding:10px">
+    <form hx-post="/playlists" hx-target="#pl-list" hx-swap="innerHTML" style="display:flex;gap:6px;margin-bottom:8px" hx-on::after-request="this.reset()">
+      <input type="text" name="name" placeholder="{{ _('Новый плейлист') }}" required style="flex:1">
+      <button class="btn small primary" title="{{ _('Создать') }}">+</button>
+    </form>
+    <div id="pl-list" hx-get="/playlists/list{% if current %}?pl={{ current.id }}{% endif %}" hx-trigger="playlists-changed from:body" hx-swap="innerHTML">
+      {% with lists=lists, current_id=(current.id if current else None) %}{% include "playlists_list.html" %}{% endwith %}
+    </div>
+  </div>
+  <div id="pl-detail" class="card" style="min-height:240px">
+    {% include "playlist_detail.html" %}
+  </div>
+</div>
+<script>
+  // open a playlist that was just created
+  document.body.addEventListener('playlist-open', function (e) {
+    htmx.ajax('GET', '/playlists/' + e.detail.value, { target: '#pl-detail', swap: 'innerHTML' });
+  });
+  // drag & drop ordering
+  (function () {
+    var dragId = null;
+    document.addEventListener('dragstart', function (e) {
+      var li = e.target.closest && e.target.closest('.pl-rows li'); if (!li) return;
+      dragId = li.dataset.song; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move';
+    });
+    document.addEventListener('dragend', function (e) { var li = e.target.closest && e.target.closest('.pl-rows li'); if (li) li.classList.remove('dragging'); document.querySelectorAll('.pl-rows li.over').forEach(function (x) { x.classList.remove('over'); }); });
+    document.addEventListener('dragover', function (e) { var li = e.target.closest && e.target.closest('.pl-rows li'); if (!li || !dragId) return; e.preventDefault(); li.classList.add('over'); });
+    document.addEventListener('dragleave', function (e) { var li = e.target.closest && e.target.closest('.pl-rows li'); if (li) li.classList.remove('over'); });
+    document.addEventListener('drop', function (e) {
+      var li = e.target.closest && e.target.closest('.pl-rows li'); if (!li || !dragId) return;
+      e.preventDefault();
+      var list = li.parentNode, dragged = list.querySelector('li[data-song="' + dragId + '"]');
+      if (dragged && dragged !== li) {
+        var rect = li.getBoundingClientRect();
+        if (e.clientY < rect.top + rect.height / 2) list.insertBefore(dragged, li); else list.insertBefore(dragged, li.nextSibling);
+        var order = [...list.querySelectorAll('li')].map(function (x) { return x.dataset.song; }).join(',');
+        fetch('/playlists/' + list.dataset.pl + '/reorder', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'order=' + order });
+        list.querySelectorAll('li .num').forEach(function (n, i) { n.textContent = i + 1; });
+      }
+      li.classList.remove('over'); dragId = null;
+    });
+  })();
+</script>
+{% endblock %}

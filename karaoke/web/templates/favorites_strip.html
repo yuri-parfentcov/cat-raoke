@@ -1,0 +1,21 @@
+{% if favorites %}
+<details id="fav-details" style="margin:0 0 10px" ontoggle="try{localStorage.setItem('favOpen', this.open ? '1' : '0')}catch(e){}">
+  <summary class="muted" style="cursor:pointer;font-size:.867rem;user-select:none">★ {{ _("Любимые исполнители ({n}) — клик открывает дискографию", n=favorites|length) }}</summary>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;padding:8px 0 2px">
+    {% for f in favorites %}
+    <span style="display:inline-flex;align-items:center;flex:none;border:1px solid var(--line2);border-radius:8px;background:var(--bg3)">
+      <button type="button" class="btn small" style="border:0;background:transparent;display:flex;align-items:center;gap:6px;white-space:nowrap"
+              hx-get="/search?artist_id={{ f.deezer_id }}" hx-target="#catalog-results" hx-indicator="#cat-ind"
+              onclick="var q=document.querySelector('input[name=q][hx-get]'); if(q) q.value={{ f.name|tojson }};">
+        {% if f.picture %}<img src="{{ f.picture }}" width="24" height="24" style="border-radius:50%" loading="lazy" alt="">{% endif %}{{ f.name }}
+      </button>
+      <button type="button" class="btn small" style="border:0;background:transparent;color:var(--muted);padding:3px 8px" title="{{ _('Убрать из любимых') }}"
+              hx-post="/favorites/{{ f.deezer_id }}/delete" hx-swap="none">×</button>
+    </span>
+    {% endfor %}
+  </div>
+</details>
+<script>(function(){ try { var d = document.getElementById('fav-details'); if (d && localStorage.getItem('favOpen') === '1') d.open = true; } catch (e) {} })();</script>
+{% else %}
+<div class="muted" style="font-size:.867rem;margin:0 0 8px">{{ _("Любимых исполнителей пока нет — ☆ у исполнителя в результатах поиска добавит его сюда.") }}</div>
+{% endif %}

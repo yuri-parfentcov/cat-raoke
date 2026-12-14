@@ -1,0 +1,35 @@
+# Copy to settings.toml and edit. All paths are relative to the project root unless absolute.
+
+[paths]
+songs = "songs"        # song library (UltraStar-format folders)
+inbox = "inbox"        # drop audio files here to import them
+work = "work"          # temp files per job
+db = "data/karaoke.db"
+ultrasinger_dir = "tools/UltraSinger"           # git clone of rakuri255/UltraSinger
+ultrasinger_python = "tools/UltraSinger/.venv/Scripts/python.exe"
+
+[usdb]
+user = ""
+password = ""
+
+[pipeline]
+# audio-separator model. Fast on CPU: "UVR-MDX-NET-Inst_HQ_4.onnx"
+# Best quality (much slower on CPU): "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+separation_model = "UVR-MDX-NET-Inst_HQ_4.onnx"
+whisper_model = "small"       # UltraSinger --whisper: tiny/base/small/medium/large-v3 (CPU: small — баланс)
+prefer_usdb = true            # for local files / URLs: use USDB notes (+its YouTube audio) when a match is found
+guide_vocal_db = "off"        # "off" or e.g. "-15": mix vocals at that level into the instrumental track
+audio_format = "mp3"          # mp3 | m4a
+audio_bitrate = "192k"
+language = ""                 # force Whisper language code (e.g. "ru", "es"); empty = auto-detect
+
+[server]
+host = "0.0.0.0"
+port = 8080
+public_url = ""            # напр. "http://karaoke.d" — домен, прописанный в домашней сети на этот ПК
+
+[control]
+port = 8090            # служебный адрес приложения в трее (только на этом компьютере): ярлык, перезапуск сервера
+
+[player]
+background = "video"   # фон караоке в браузере: video (YouTube-ролик без звука) | aurora | blobs | stars | none

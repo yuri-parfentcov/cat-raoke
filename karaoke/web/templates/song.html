@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}{{ song.artist }} - {{ song.title }}{% endblock %}
+{% block content %}
+<div class="row" style="align-items:start">
+  <div style="flex:0 0 240px">
+    <div class="tile"><div class="cov" {% if song.has_cover %}style="background-image:url('/cover/{{ song.id }}')"{% endif %}>{% if not song.has_cover %}♪{% endif %}</div></div>
+  </div>
+  <div style="flex:1">
+    <h1>{{ song.artist }} — {{ song.title }}
+      <button class="btn small" type="button" id="renameBtn" title="{{ _('Исправить исполнителя и название') }}">✎</button></h1>
+    <form method="post" action="/songs/{{ song.id }}/rename" class="card" id="renameForm" {% if not rename_err %}hidden{% endif %}>
+      <div class="row">
+        <div><label>{{ _("Исполнитель") }}</label><input type="text" name="artist" maxlength="200" required
+               value="{{ rename_artist if rename_err else song.artist }}"></div>
+        <div style="flex:2"><label>{{ _("Название") }}</label><input type="text" name="title" maxlength="200" required
+               value="{{ rename_title if rename_err else song.title }}"></div>
+        <div style="flex:0 0 auto"><button class="btn primary">{{ _("Сохранить") }}</button>
+          <button class="btn" type="button" id="renameCheck" title="{{ _('Найти текст под этим названием и сверить его с вокалом') }}">{{ _("Проверить текст") }}</button>
+          <button class="btn" type="button" id="renameCancel">{{ _("Отмена") }}</button></div>
+      </div>
+      <div class="lyr-check" id="typedCheck"></div>
+      {% if rename_err %}<p style="color:var(--err);margin:10px 0 0">{{ rename_err }}</p>{% endif %}
+      <label class="redo-opt"><input type="checkbox" name="redo" value="1" {% if song.notes_source == 'auto' %}checked{% endif %}>
+        {{ _("сразу пересобрать ноты по тексту, найденному под новым названием (эта же запись, задача встанет в очередь)") }}</label>
+      <p class="muted" style="font-size:.867rem;margin:4px 0 0">{{ _("Папка и файлы песни переименуются вместе с ней.") }}</p>
+      <div class="sug-head"><b>{{ _("Варианты из каталога") }}</b>
+        <input type="text" id="suggestQ" placeholder="{{ _('поиск: название, исполнитель или строчка из песни') }}">
+        <button type="button" class="btn small" id="suggestBtn">{{ _("🔍 Найти") }}</button></div>
+      <div id="suggestList"></div>
+    </form>
+    <script>
+    (function () {
+      var btn = document.getElementById('renameBtn'), form = document.getElementById('renameForm');
+      var list = document.getElementById('suggestList'), q = document.getElementById('suggestQ');
+      var check = document.getElementById('typedCheck'), loaded = false;
+      function suggest(text) {
+        list.innerHTML = '<p class="muted">' + _('⏳ ищу в каталоге…') + '</p>';
+        htmx.ajax('GET', '/songs/{{ song.id }}/suggest' + (text ? '?q=' + encodeURIComponent(text) : ''), {target: list});
+      }
+      function open() {
+        form.hidden = false; form.elements.title.focus();
+        if (!loaded) { loaded = true; suggest(''); }
+      }
+      function close() { form.reset(); form.hidden = true; check.innerHTML = ''; }
+      btn.addEventListener('click', function () { form.hidden ? open() : close(); });
+      document.getElementById('renameCancel').addEventListener('click', close);
+      document.getElementById('suggestBtn').addEventListener('click', function () { suggest(q.value.trim()); });
+      q.addEventListener('keydown', function (e) {  // Enter here searches, it does not save the form
+        if (e.key === 'Enter') { e.preventDefault(); suggest(q.value.trim()); }
+      });
+      document.getElementById('renameCheck').addEventListener('click', function () {
+        check.innerHTML = _('⏳ ищу текст и сверяю с вокалом…');
+        htmx.ajax('GET', '/songs/{{ song.id }}/lyrics-check?artist=' + encodeURIComponent(form.elements.artist.value) +
+                  '&title=' + encodeURIComponent(form.elements.title.value), {target: check});
+      });
+      list.addEventListener('click', function (e) {  // a row's pick button: the name goes into the fields, its check above them
+        var b = e.target.closest('[data-pick]');
+        if (!b) return;
+        form.elements.artist.value = b.dataset.artist;
+        form.elements.title.value = b.dataset.title;
+        list.querySelectorAll('.sug.picked').forEach(function (x) { x.classList.remove('picked'); });
+        var row = b.closest('.sug');
+        row.classList.add('picked');
+        document.getElementById('renameCheck').click();  // answered from the server's cache once the row has its check
+        form.scrollIntoView({block: 'nearest'});
+      });
+      if (!form.hidden) { loaded = true; suggest(''); }
+    })();
+    </script>
+    <p>
+      {% if song.notes_source == 'usdb' %}<span class="badge ok">{{ _("ноты USDB #{id}", id=song.usdb_id) }}</span>{% elif song.notes_source in ('keep', 'scan') %}<span class="badge ok">{{ _("готовые ноты") }}</span>{% elif song.notes_source == 'lyrics' %}<span class="badge acc">{{ _("текст выровнен по вокалу") }}</span>{% else %}<span class="badge warn">{{ _("ноты авто (распознано Whisper)") }}</span>{% endif %}
+      {% if song.notes_source == 'lyrics' and song.lyrics_fit is not none %}<span class="badge {{ 'ok' if song.lyrics_fit >= fit_ok else 'warn' }}"
+        title="{{ _('Доля слов текста, которые Whisper расслышал в вокале при сборке') }}">{{ _("слова совпали с вокалом на {pct}%", pct='%.0f' % (song.lyrics_fit * 100)) }}</span>{% endif %}
+      <span class="badge">{{ _("{n} {notes}", n=song.note_count, notes=song.note_count|plural('нота', 'ноты', 'нот')) }}</span>
+      {% if song.language %}<span class="badge">{{ song.language }}</span>{% endif %}
+      {% if song.yt_id %}<span class="badge"><a href="https://www.youtube.com/watch?v={{ song.yt_id }}" target="_blank">YouTube {{ song.yt_id }}</a></span>{% endif %}
+    </p>
+    <p class="muted">{% if play_stats and play_stats.plays %}{{ _("🎤 Пели {n} {times}", n=play_stats.plays, times=play_stats.plays|plural('раз', 'раза', 'раз')) }}{% if play_stats.plays_done %} {{ _("(до конца — {n})", n=play_stats.plays_done) }}{% endif %}, {{ _h('последний раз <span title="{when}">{ago}</span>', when=play_stats.last_played|when, ago=play_stats.last_played|ago) }}{% else %}{{ _("Ещё не пели в браузере") }}{% endif %}
+      · {{ _h('добавлена <span title="{when}">{ago}</span>', when=song.created_at|when, ago=song.created_at|ago) }}</p>
+    <p class="muted">{{ _h("Папка: <code>{folder}</code>", folder=song.folder) }}</p>
+    <p style="position:relative"><a class="btn primary" href="/play/{{ song.id }}">{{ _("🎤 Петь (слова + ноты)") }}</a>
+      <button class="btn plm-btn" type="button" hx-get="/playlists/menu/{{ song.id }}" hx-target="#plm-{{ song.id }}" hx-swap="innerHTML"
+              onclick="var m=document.getElementById('plm-{{ song.id }}'); m.hidden=false;">{{ _("＋ В плейлист") }}</button>
+      <a class="btn" href="/songs/{{ song.id }}/edit" title="{{ _('Исправить слова, подвинуть строки во времени или пересчитать время по своему тексту') }}">{{ _("✎ Текст и синхронизация") }}</a>
+      <span class="plm" id="plm-{{ song.id }}" hidden style="position:absolute;left:0;top:44px;z-index:3"></span></p>
+    {% if best_scores %}
+    <div class="card" id="bestScores">
+      <h2 style="margin-top:0">{{ _("🏆 Лучшие результаты") }} <span class="muted" style="font-size:.933rem;font-weight:400">{{ _("— пение через телефон") }}</span></h2>
+      <table>
+        <thead><tr><th></th><th>{{ _("Кто") }}</th><th>{{ _("Очки") }}</th><th>{{ _("Ноты") }}</th><th>{{ _("Когда") }}</th><th>{{ _("Попыток") }}</th></tr></thead>
+        <tbody>
+        {% for r in best_scores %}
+          <tr>
+            <td class="muted">{{ loop.index }}</td>
+            <td><b>{{ r.singer }}</b></td>
+            <td><b>{{ r.score|num }}</b>{% if r.ver < score_tuned %}<span class="muted" title="{{ _('до настройки распознавания голоса — может быть завышено') }}">*</span>{% endif %}{% if not r.complete %} <span class="muted">· {{ _("не до конца") }}</span>{% endif %}{% if r.part is not none and r.part < 0.9 %} <span class="muted">· {{ _("спето {pct}%", pct=(r.part * 100)|round|int) }}</span>{% endif %}</td>
+            <td>{% if r.hit is not none %}{{ _("{pct}% в ноты", pct=r.hit|round|int) }}{% endif %}</td>
+            <td title="{{ r.started_at|when }}">{{ r.started_at|ago }}</td>
+            <td>{{ r.n }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted small" style="margin-bottom:0">{{ _("В рекорды идут попытки, где спето не меньше {pct}% нот песни.", pct=(record_part * 100)|round|int) }}{% if best_scores|selectattr('ver', 'lt', score_tuned)|list %} {{ _("* — до настройки распознавания голоса: очки могут быть завышены.") }}{% endif %}</p>
+    </div>
+    {% endif %}
+    <div class="card">
+      <h2 style="margin-top:0">{{ _("Прослушать") }}</h2>
+      <div class="row">
+        <div><label>{{ _("Оригинал") }}</label><audio controls preload="none" src="/media/{{ song.id }}/original" style="width:100%"></audio></div>
+        <div><label>{{ _("Минус") }}</label><audio controls preload="none" src="/media/{{ song.id }}/instrumental" style="width:100%"></audio></div>
+        <div><label>{{ _("Вокал") }}</label><audio controls preload="none" src="/media/{{ song.id }}/vocals" style="width:100%"></audio></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">{{ _("Переделать") }}</h2>
+      <form method="post" action="/songs/{{ song.id }}/flag" class="row" style="margin-bottom:14px">
+        <div><label>{{ _("🚩 Пометка «нужно переделать»") }} {% if song.needs_redo %}<span class="badge err">{{ _("помечена") }}</span>{% endif %}</label>
+          <input type="text" name="note" value="{{ song.redo_note or '' }}" maxlength="200" placeholder="{{ _('что не так: слова съехали, плохой минус, не та версия…') }}"></div>
+        <div style="flex:0 0 auto">
+          {% if song.needs_redo %}<button class="btn" name="on" value="1">{{ _("Сохранить заметку") }}</button>
+          <button class="btn" name="on" value="0">{{ _("Снять пометку") }}</button>
+          {% else %}<button class="btn" name="on" value="1">{{ _("🚩 Пометить") }}</button>{% endif %}
+        </div>
+      </form>
+      <p class="muted" style="font-size:.867rem;margin-top:-6px">{{ _("Пометка снимается сама, когда песня успешно пересобрана.") }}</p>
+      <form method="post" action="/songs/{{ song.id }}/redo" enctype="multipart/form-data" id="redoForm">
+        <label>{{ _("Запись (звук)") }}</label>
+        <div class="src-opts">
+          <label class="opt"><input type="radio" name="source" value="current" checked> {{ _("оставить эту запись") }}{% if song.duration %} ({{ (song.duration // 60)|int }}:{{ '%02d' % (song.duration % 60) }}){% endif %}</label>
+          <div class="src-find"><span>{{ _("другая запись с YouTube:") }}</span>
+            <button type="button" class="btn small" hx-get="/songs/{{ song.id }}/sources" hx-target="#srcList" hx-indicator="#srcBusy">{{ _("🔍 Найти варианты") }}</button>
+            <span id="srcBusy" class="htmx-indicator muted" style="font-size:.867rem">{{ _("ищу на YouTube…") }}</span></div>
+          <div id="srcList"></div>
+          <label class="opt"><input type="radio" name="source" value="url"> {{ _("своя ссылка:") }}
+            <input type="text" name="url" placeholder="{{ _('https://www.youtube.com/watch?v=… (или другой сайт)') }}"></label>
+          <label class="opt"><input type="radio" name="source" value="file"> {{ _("свой файл:") }}
+            <input type="file" name="upload" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.webm"></label>
+          <div class="src-hint" id="srcHint"></div>
+        </div>
+      <div class="row">
+        <div>
+          <label>{{ _("Ноты") }}</label>
+          <select name="notes">
+            <option value="keep">{{ _("оставить эти ноты, только пересобрать минус/вокал") }}</option>
+            <option value="prefer_usdb">{{ _("USDB если найдётся, иначе текст/авто") }}</option>
+            <option value="usdb_only">{{ _("только USDB") }}</option>
+            <option value="auto">{{ _("текст (LRCLIB / вставленный) → выравнивание, иначе Whisper") }}</option>
+          </select>
+        </div>
+        <div><label>{{ _("Язык (для автонот)") }}</label><select name="language">
+          <option value="">{{ _("язык вокала: авто") }}</option>
+          <option value="ru">{{ _("русский") }}</option><option value="en">{{ _("английский") }}</option><option value="es">{{ _("испанский") }}</option>
+          <option value="de">{{ _("немецкий") }}</option><option value="fr">{{ _("французский") }}</option><option value="it">{{ _("итальянский") }}</option>
+          <option value="pt">{{ _("португальский") }}</option><option value="uk">{{ _("украинский") }}</option><option value="pl">{{ _("польский") }}</option>
+          <option value="ja">{{ _("японский") }}</option><option value="ko">{{ _("корейский") }}</option>
+        </select></div>
+        <div style="flex:0"><button class="btn">{{ _("Поставить в очередь") }}</button></div>
+        <div style="flex-basis:100%"><label>{{ _("Текст песни (вставьте, чтобы слова были точными; LRC с таймкодами — ещё лучше). Пусто = поиск в LRCLIB, иначе распознавание.") }}{% if prev_lyrics %} {{ _("Подставлен текст, вставленный в прошлый раз.") }}{% endif %}</label><textarea name="lyrics" style="min-height:90px">{{ prev_lyrics }}</textarea></div>
+      </div>
+      </form>
+      <p class="muted" style="font-size:.867rem">{{ _("Использует текущие настройки (модель разделения, whisper и т.д.).") }}</p>
+    </div>
+    <script>
+    (function () {
+      var form = document.getElementById('redoForm'), hint = document.getElementById('srcHint');
+      var notes = form.elements.notes, keep = notes.querySelector('option[value=keep]');
+      function sync() {
+        var src = (form.querySelector('input[name=source]:checked') || {}).value || 'current', fresh = src !== 'current';
+        keep.disabled = fresh;
+        if (fresh && notes.value === 'keep') notes.value = 'auto';
+        hint.textContent = !fresh ? '' : (notes.value === 'auto'
+          ? _('Новая запись → слова заново выровняются по её вокалу (текст из LRCLIB или вставленный ниже).')
+          : _('Внимание: если на USDB найдутся ноты, звук возьмётся тот, под который они сделаны, а не выбранный. Чтобы точно взять эту запись — «Ноты: текст → выравнивание».'));
+      }
+      form.addEventListener('change', sync);
+      form.elements.url.addEventListener('input', function () { form.querySelector('input[name=source][value=url]').checked = true; sync(); });
+      form.elements.upload.addEventListener('change', function () { if (this.files.length) { form.querySelector('input[name=source][value=file]').checked = true; sync(); } });
+      form.addEventListener('submit', function (e) {
+        var src = (form.querySelector('input[name=source]:checked') || {}).value;
+        if (src === 'url' && !form.elements.url.value.trim()) { e.preventDefault(); form.elements.url.focus(); }
+        if (src === 'file' && !form.elements.upload.files.length) { e.preventDefault(); form.elements.upload.click(); }
+      });
+      // ▶ in the search list: listen to a recording right here (an embedded YouTube player under its row)
+      document.getElementById('srcList').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-preview]');
+        if (!b) return;
+        e.preventDefault();
+        var row = b.closest('.src-c'), old = document.getElementById('srcPrev'), same = old && old.previousElementSibling === row;
+        if (old) old.remove();
+        document.querySelectorAll('[data-preview]').forEach(function (x) { x.textContent = '▶'; });
+        if (same) return;
+        var box = document.createElement('div');
+        box.id = 'srcPrev'; box.className = 'src-prev';
+        box.innerHTML = '<iframe src="https://www.youtube.com/embed/' + encodeURIComponent(b.dataset.preview) +
+          '?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+        row.after(box);
+        b.textContent = '■';
+        var radio = row.querySelector('input[type=radio]');
+        if (radio && !radio.disabled) { radio.checked = true; sync(); }
+      });
+      sync();
+    })();
+    </script>
+    <form method="post" action="/songs/{{ song.id }}/delete" onsubmit="return confirm(_('Удалить песню и её файлы?'))">
+      <input type="hidden" name="files" value="1">
+      <button class="btn danger">{{ _("Удалить песню") }}</button>
+    </form>
+  </div>
+</div>
+<h2>{{ _("Текст") }}</h2>
+<pre class="log" style="max-height:40vh">{{ lyrics }}</pre>
+<h2>{{ _("Файлы") }}</h2>
+<ul class="muted">{% for f in files %}<li>{{ f }}</li>{% endfor %}</ul>
+{% endblock %}

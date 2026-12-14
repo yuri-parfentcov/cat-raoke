@@ -1,0 +1,5 @@
+Make a square app icon of the cat from the reference image — exactly the same character: cream-white cat with hot-pink patches on the head, pink ear insides, happily closed eyes, wide-open singing mouth with a pink tongue, pink whisker marks on the cheeks, violet collar with a pink star, a violet handheld microphone held up to the mouth by a paw.
+
+Show only the cat's head, the paw and the microphone, filling about 85% of the square, centered. No text, no letters, no music notes, no body below the collar, no tail.
+
+Same flat vector style as the reference: bold simple shapes, thick near-black outlines, palette hot pink #FF4D8D, electric violet #7C5CFF, warm white #FFF8F0, near-black #12141A. Keep details few and large so the icon stays recognizable when shrunk to 32×32 pixels. Transparent background, no frame, no shadow.

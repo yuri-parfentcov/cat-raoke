@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Текст приложения по-русски (телефоны с русским языком системы); остальные — values/strings.xml (английский). -->
+<resources>
+    <string name="tagline">Телефон как микрофон</string>
+    <string name="name_label">Ваше имя — оно появится на экране</string>
+    <string name="name_hint">Например, Аня</string>
+    <string name="server_label">Адрес караоке</string>
+    <string name="server_hint">karaoke.d или 192.168.1.36</string>
+    <string name="connect">Подключиться</string>
+    <string name="disconnect">Отключиться</string>
+    <string name="not_connected">Не подключено</string>
+    <string name="connecting">Подключаюсь…</string>
+    <string name="help">Держите телефон у рта, как микрофон. Экран можно выключить — микрофон продолжит работать.\n\nГолос в колонки не идёт: телефон только слушает. На экране караоке появится линия вашего голоса над нотами, а в конце песни — очки.</string>
+    <string name="enter_address">Введите адрес караоке — он написан на экране караоке под QR-кодом</string>
+    <string name="need_mic">Без доступа к микрофону петь не получится. Разрешите его в настройках приложения.</string>
+    <string name="need_local_network">Без доступа к устройствам в домашней сети телефон не достучится до караоке. Разрешите его в настройках приложения (Разрешения → Устройства поблизости).</string>
+    <string name="you_are_mic">Вы — микрофон %1$d</string>
+    <string name="warmup_listening">Распевка слушает этот телефон — пойте, нота видна на экране.</string>
+    <string name="waiting_song">Ждём песню на экране караоке.</string>
+    <string name="song">Песня</string>
+    <string name="not_hearing">Телефон пока не слышит музыку из колонок: линия голоса появится, когда услышит. Сделайте музыку погромче, если это затянулось.</string>
+    <string name="hearing">Музыку слышно — пойте!</string>
+    <string name="open_page">Откройте на телефоне страницу караоке (QR-код на экране, кнопка 📱) и нажмите «Подключить» — или введите адрес выше.</string>
+    <string name="mic_failed">Не удалось включить микрофон (занят другим приложением или нет разрешения)</string>
+    <string name="mic_stopped">Микрофон перестал работать</string>
+    <string name="no_address">Не указан адрес караоке</string>
+    <string name="lost">Нет связи с караоке (%1$s): %2$s. Подключаюсь снова…</string>
+    <string name="why_permission">Android не пускает приложение в домашнюю сеть — разрешите «Устройства поблизости» в настройках приложения</string>
+    <string name="why_unknown_host">телефон не знает такого адреса — введите IP с экрана караоке (цифры, например 192.168.1.36)</string>
+    <string name="why_no_route">нет пути до компьютера — телефон в той же Wi-Fi сети?</string>
+    <string name="why_timeout">компьютер не отвечает</string>
+    <string name="why_refused">компьютер не принимает подключение (%1$s)</string>
+    <string name="channel">Микрофон караоке</string>
+    <string name="note_connected">Вы — микрофон %1$d. Пойте!</string>
+    <string name="note_connecting">Подключаюсь к караоке…</string>
+    <string name="stop">Отключить</string>
+</resources>

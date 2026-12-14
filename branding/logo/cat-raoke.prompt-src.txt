@@ -1,0 +1,9 @@
+Logo for a home karaoke app called "Cat RaOke".
+
+Emblem: a cute, confident cartoon cat singing into a handheld microphone — eyes happily closed, mouth wide open mid-note, ears perked up, one paw holding the mic close; two or three small music notes floating up beside its head. Friendly and fun, suitable for families and parties.
+
+Style: flat vector illustration, bold clean shapes, thick consistent dark outlines, no photorealism, no texture noise. Limited palette: hot pink #FF4D8D, electric violet #7C5CFF, warm white #FFF8F0, near-black #12141A for outlines and details; at most one soft highlight per shape.
+
+Wordmark under the emblem: "Cat RaOke" — exactly these letters with exactly this capitalization: capital C, a, t, space, capital R, a, capital O, k, e. Rounded, playful, heavy display lettering in the same palette, perfectly legible, letters evenly spaced. No other text anywhere.
+
+Composition: emblem centered above the wordmark, generous empty margin around everything, transparent background, no background shapes, no frame, no drop shadow on the background. The cat emblem on its own must stay recognizable when shrunk to a small app icon.

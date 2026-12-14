@@ -1,0 +1,14 @@
+{% if q and not songs %}<div class="muted" style="font-size:.867rem;padding:6px">{{ _("Ничего не найдено (или всё уже в плейлисте).") }}</div>{% endif %}
+{% if songs %}
+<ul class="pl-rows" style="margin-top:6px">
+  {% for s in songs %}
+  <li>
+    <div class="cov" {% if s.has_cover %}style="background-image:url('/cover/{{ s.id }}')"{% endif %}></div>
+    <div class="txt"><div class="t">{{ s.title }}</div><div class="a">{{ s.artist }}</div></div>
+    <form hx-post="/playlists/{{ current.id }}/items" hx-target="#pl-detail" hx-swap="innerHTML">
+      <input type="hidden" name="song_id" value="{{ s.id }}"><button class="btn small primary">+ {{ _("В плейлист") }}</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

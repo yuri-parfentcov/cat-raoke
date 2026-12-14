@@ -1,0 +1,13 @@
+<div class="card" style="padding:8px 10px;margin:0;min-width:220px;box-shadow:0 8px 24px rgba(0,0,0,.5)">
+  <div class="muted" style="font-size:.8rem;margin-bottom:4px">{{ _("В плейлисты") }}</div>
+  {% for p in lists %}
+  <form hx-post="/playlists/{{ p.id }}/toggle" hx-target="closest .plm" hx-swap="innerHTML" style="margin:0">
+    <input type="hidden" name="song_id" value="{{ song_id }}">
+    <button class="btn small" style="width:100%;text-align:left;margin:2px 0;{% if p.id in member %}background:var(--acc-bg){% endif %}">{% if p.id in member %}✓{% else %}&nbsp;&nbsp;{% endif %} {{ p.name }} <span class="muted">({{ p.n }})</span></button>
+  </form>
+  {% endfor %}
+  <form hx-post="/playlists/menu/{{ song_id }}/new" hx-target="closest .plm" hx-swap="innerHTML" style="display:flex;gap:4px;margin-top:6px">
+    <input type="text" name="name" placeholder="{{ _('новый плейлист') }}" required style="flex:1;padding:4px 8px;font-size:.867rem">
+    <button class="btn small primary">+</button>
+  </form>
+</div>

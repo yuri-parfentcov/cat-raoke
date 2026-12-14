@@ -1,0 +1,27 @@
+{% if not queue %}<div class="card muted">{{ _("Очередь пуста — гости ещё ничего не выбрали.") }}</div>{% else %}
+<table>
+  <tr><th></th><th>{{ _("Кто") }}</th><th>{{ _("Песня") }}</th><th></th></tr>
+  {% for e in queue %}
+  <tr>
+    <td><span class="num">{{ loop.index }}</span></td>
+    <td class="big">{{ e.singer }}</td>
+    <td>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="plist"><div class="cov" style="width:44px;height:44px;border-radius:6px;background:var(--bg3) center/cover;{% if e.has_cover %}background-image:url('/cover/{{ e.song_id }}'){% endif %}"></div></div>
+        <div><b>{{ e.title }}</b><div class="muted">{{ e.artist }}</div></div>
+      </div>
+    </td>
+    <td style="white-space:nowrap">
+      <a class="btn small" href="/play/{{ e.song_id }}" title="{{ _('Открыть слова и ноты в браузере') }}">{{ _("🎤 Петь") }}</a>
+      <form class="inline" method="post" action="/queue/{{ e.id }}/done"><button class="btn small primary">{{ _("✓ Спето") }}</button></form>
+      <form class="inline" method="post" action="/queue/{{ e.id }}/removed"><button class="btn small danger">✕</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p style="margin-top:10px"><form class="inline" method="post" action="/queue/clear"><button class="btn small">{{ _("Очистить очередь") }}</button></form></p>
+{% endif %}
+{% if done %}
+<h2>{{ _("Уже спели") }}</h2>
+<ul class="muted">{% for e in done|reverse %}<li>{{ e.singer }} — {{ e.artist }} - {{ e.title }}</li>{% endfor %}</ul>
+{% endif %}

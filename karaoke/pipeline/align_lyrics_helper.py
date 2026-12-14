@@ -1,0 +1,936 @@
+"""Standalone helper, executed with UltraSinger's Python (it has whisperx / faster-whisper / pyhyphen):
+force-align KNOWN lyrics to a vocal track and split the words into timed syllables.
+
+usage: python align_lyrics_helper.py <request.json> <result.json>
+
+request:  {"audio": "vocals.wav", "language": "ru", "whisper": "small",
+           "lines": [{"text": "Несколько раз слышала я", "start": null, "end": null}, ...]}   (ms, optional)
+result:   {"lines": [{"text", "start", "end", "words": [{"text","start","end"}], "syllables": [{"text","start","end"}]}],
+           "anchored": N, "interpolated": M}
+
+Steps: (1) if lines lack timing, transcribe with faster-whisper (word timestamps) and anchor the lyric words to the
+transcript with a monotonic sequence match; (2) give every line a time window (anchored, else interpolated);
+(3) whisperx.align each line's text inside its window (char-level); (4) syllabify words (pyhyphen, vowel fallback).
+"""
+from __future__ import annotations
+
+import difflib
+import json
+import re
+import sys
+from pathlib import Path
+
+VOWELS = "аеёиоуыэюяaeiouyáéíóúàèìòùâêîôûäëïöüåæøœ"
+MIN_SYL_MS = 60
+LRC_TOL_S = 3.0  # a transcript anchor further than this from the (shifted) LRC line time is a mismatch
+
+
+def norm_word(w: str) -> str:
+    return re.sub(r"[^0-9a-zà-ÿа-яё]+", "", w.lower().replace("ё", "е"))
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------------------------
+def transcribe_words(audio, language: str, size: str, model_a, meta) -> list[tuple[str, float, float]]:
+    import whisperx
+
+    model = whisperx.load_model(size, device="cpu", compute_type="int8", language=language or None)
+    result = model.transcribe(audio, batch_size=8, language=language or None)
+    aligned = whisperx.align(result["segments"], model_a, meta, audio, "cpu", return_char_alignments=False)
+    words: list[tuple[str, float, float]] = []
+    for seg in aligned["segments"]:
+        for w in seg.get("words") or []:
+            n = norm_word(w.get("word", ""))
+            if n and w.get("start") is not None:
+                words.append((n, float(w["start"]), float(w["end"])))
+    return words
+
+
+def voiced_mask(audio, trans: list[tuple[str, float, float]] | None = None, sr: int = 16000,
+                frame_s: float = 0.1) -> list[bool]:
+    """Frames with singing: where the transcript has words (±0.3 s), plus frames louder than 25 % of the peak."""
+    import numpy as np
+
+    n = int(sr * frame_s)
+    frames = len(audio) // n
+    rms = np.array([np.sqrt(np.mean(audio[i * n:(i + 1) * n] ** 2)) for i in range(frames)])
+    thr = float(rms.max()) * 0.25 if frames else 0.0
+    mask = [bool(v > thr) for v in rms]
+    for _, s0, e0 in trans or []:
+        for f in range(max(0, int((s0 - 0.3) / frame_s)), min(frames, int((e0 + 0.3) / frame_s) + 1)):
+            mask[f] = True
+    return mask
+
+
+def word_sim(a: str, b: str) -> float:
+    if not b:
+        return 0.0  # a slot (voice Whisper wrote no words for): the lyric word may be sung there
+    if a == b:
+        return 2.0
+    if len(a) >= 4 and len(b) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.75:
+        return 1.0
+    return -1.0
+
+
+def align_words(lyric: list[str], trans: list[str]) -> list[int | None]:
+    """Needleman–Wunsch: every lyric word gets a transcript word or None, in order. Transcript words before
+    the first / after the last lyric word are free (the song may have intros, ad-libs or extra choruses).
+    An empty transcript entry is a slot (see hole_slots): free to skip, a lyric word placed there is not anchored."""
+    m, n = len(lyric), len(trans)
+    GAP_T, GAP_L = -0.4, -0.7  # skip a transcript word / skip a lyric word
+    NEG = float("-inf")
+    dp = [[NEG] * (n + 1) for _ in range(m + 1)]
+    bt = [[0] * (n + 1) for _ in range(m + 1)]  # 1 diag, 2 up (skip lyric), 3 left (skip transcript)
+    for j in range(n + 1):
+        dp[0][j] = 0.0
+    for i in range(1, m + 1):
+        dp[i][0] = dp[i - 1][0] + GAP_L
+        bt[i][0] = 2
+        li = lyric[i - 1]
+        for j in range(1, n + 1):
+            tj = trans[j - 1]
+            best, arg = dp[i - 1][j - 1] + word_sim(li, tj), 1
+            up = dp[i - 1][j] + GAP_L
+            if up > best:
+                best, arg = up, 2
+            left = dp[i][j - 1] + (GAP_T if tj else 0.0)
+            if left > best:
+                best, arg = left, 3
+            dp[i][j] = best
+            bt[i][j] = arg
+    j = max(range(n + 1), key=lambda k: dp[m][k])
+    i = m
+    out: list[int | None] = [None] * m
+    while i > 0:
+        a = bt[i][j]
+        if a == 1:
+            if word_sim(lyric[i - 1], trans[j - 1]) > 0:
+                out[i - 1] = j - 1
+            i, j = i - 1, j - 1
+        elif a == 2:
+            i -= 1
+        else:
+            j -= 1
+    return out
+
+
+HALLU_RUN = 5     # a "word" with one letter this many times in a row is a Whisper loop («бррррр…» over half a minute)
+WORD_MAX_S = 4.0  # a transcript word is never longer than this: the word before such a loop is stretched over it too
+HOLE_MIN_S = 3.0  # this long without transcript words, yet sung → Whisper lost the words there
+SLOT_S = 0.4      # one slot per this much voice in such a hole
+
+
+PILED_RUN = 6     # this many words starting within PILED_S cannot have been sung so (9 words a second): the word
+PILED_S = 0.65    # alignment piled a segment's words up («Self Control»: 18 words in 1.7 s) — their times are wrong
+
+
+def clean_transcript(trans: list[tuple[str, float, float]]) -> list[tuple[str, float, float]]:
+    """Drop Whisper's loop "words", words whose times were piled up, and cut words stretched over a passage it lost
+    («Чао, бамбино» 2026-12-13: «you» 147.6–158.0 s, then «бррр…» 158–177 s — the whole third chorus missing)."""
+    loop = re.compile(r"(\w)\1{%d,}" % (HALLU_RUN - 1))
+    words = [(w, s, min(e, s + WORD_MAX_S)) for w, s, e in trans if not loop.search(w)]
+    piled: set[int] = set()
+    for a in range(len(words) - PILED_RUN + 1):
+        if words[a + PILED_RUN - 1][1] - words[a][1] <= PILED_S:
+            piled.update(range(a, a + PILED_RUN))
+    return [w for k, w in enumerate(words) if k not in piled]
+
+
+def transcript_holes(trans: list[tuple[str, float, float]], voiced: list[bool],
+                     frame_s: float = 0.1) -> list[tuple[float, float, float]]:
+    """Stretches of HOLE_MIN_S or longer with no transcript word (±0.3 s) → (start, end, seconds of voice in it)."""
+    total = len(voiced) * frame_s
+    edges = [(-1.0, 0.0)] + sorted((max(0.0, s - 0.3), e + 0.3) for _, s, e in trans) + [(total, total + 1.0)]
+    holes = []
+    reach = edges[0][1]
+    for s, e in edges[1:]:
+        if s - reach >= HOLE_MIN_S:
+            voice = frame_s * sum(1 for f in range(int(reach / frame_s), min(len(voiced), int(s / frame_s))) if voiced[f])
+            holes.append((reach, s, voice))
+        reach = max(reach, e)
+    return holes
+
+
+def hole_slots(holes: list[tuple[float, float, float]], voiced: list[bool], frame_s: float = 0.1) -> list[float]:
+    """One slot per SLOT_S of voice inside the holes. A lyric word Whisper did not hear may take a slot instead of being
+    skipped: then a passage Whisper lost does not pull its lines onto a later repeat of the same words (the chorus)."""
+    slots: list[float] = []
+    step = max(1, round(SLOT_S / frame_s))
+    for s, e, _ in holes:
+        n = 0
+        for f in range(int(s / frame_s), min(len(voiced), int(e / frame_s))):
+            if voiced[f]:
+                if n % step == 0:
+                    slots.append(f * frame_s)
+                n += 1
+    return slots
+
+
+def anchor_lines(lines: list[dict], trans: list[tuple[str, float, float]],
+                 slots: list[float] | None = None) -> tuple[list[tuple[float, float] | None], int]:
+    """Match lyric words to transcript words in order → (start, end) window per line where anchored.
+    slots: times inside passages Whisper lost (hole_slots) where lyric words may go unanchored."""
+    lyric_words: list[tuple[int, str]] = []  # (line index, normalized word)
+    for li, line in enumerate(lines):
+        for w in line["text"].split():
+            n = norm_word(w)
+            if n:
+                lyric_words.append((li, n))
+    if slots:
+        trans = sorted(list(trans) + [("", t, t) for t in slots], key=lambda x: x[1])
+    match = align_words([w for _, w in lyric_words], [w for w, _, _ in trans])
+    hits: dict[int, list[tuple[float, float, bool]]] = {}
+    for (li, w), mj in zip(lyric_words, match):
+        if mj is not None:
+            tw, s, e = trans[mj]
+            hits.setdefault(li, []).append((s, e, tw == w))
+    windows: list[tuple[float, float] | None] = []
+    for li in range(len(lines)):
+        h = hits.get(li) or []
+        exact = sum(1 for _, _, ok in h if ok)
+        if not (exact >= 1 or len(h) >= 2):
+            windows.append(None)
+            continue
+        # a line is sung in a few seconds: drop anchor words far from the others (hallucinated repeats
+        # in a quiet intro, e.g. "несколько" heard 25 s before the real verse)
+        limit = max(4.0, 0.5 * len(lines[li]["text"]))
+        h = sorted(h)
+        while len(h) > 1 and h[-1][1] - h[0][0] > limit:
+            mid = h[len(h) // 2][0]
+            h.pop(-1 if abs(h[-1][0] - mid) >= abs(h[0][0] - mid) else 0)
+        windows.append((min(s for s, _, _ in h), max(e for _, e, _ in h)))
+    return windows, sum(1 for w in windows if w)
+
+
+LRC_CHECK_AGREE = 0.75  # an LRC marked "check" (made for a recording of another length) is kept only if at least
+LRC_CHECK_MIN = 8       # this share of at least this many transcript-anchored lines agree with it
+LRC_LOCAL_N = 7         # an LRC line is shifted by the median offset of this many nearest agreeing anchors
+
+
+def apply_lrc(lines: list[dict], raw: list[tuple[float, float] | None],
+              total: float) -> tuple[list[tuple[float, float] | None], int]:
+    """Synced lyrics (line times in ms) + the transcript anchors → line windows.
+
+    The LRC was made for some recording; here it may be another take or edit → shift it by the median anchor offset
+    and use it only if the anchors agree with it. Then every line gets its LRC time (shifted locally): the transcript
+    misses words and ties repeated chorus lines to the wrong repetition, the LRC was timed by a person.
+    Lines marked "check" — an LRC of a recording of another length, often only a longer intro or fade-out — need a
+    stronger agreement, otherwise the timing is dropped. Lines the LRC puts at or past the end of this audio (its
+    recording goes on longer) keep only their anchor, if any: they are placed after the last sung line.
+    → (windows, number of lines with a window)."""
+    check = any(l.get("check") for l in lines)
+    # a line's LRC "end" is the next line's start → before an instrumental break it would span the whole break
+    lrc = [(l["start"] / 1000.0, min((l["end"] / 1000.0) if l.get("end") else total, l["start"] / 1000.0 + 10.0))
+           for l in lines]
+    diffs = sorted(w[0] - t[0] for w, t in zip(raw, lrc) if w is not None)
+    shift = diffs[len(diffs) // 2] if diffs else 0.0
+    spread = (diffs[int(len(diffs) * 0.9)] - diffs[int(len(diffs) * 0.1)]) if len(diffs) >= 5 else 0.0
+    agree = sum(1 for w, t in zip(raw, lrc) if w is not None and abs(w[0] - t[0] - shift) <= LRC_TOL_S)
+    log(f"synced lyrics{' (another length: checked)' if check else ''}: anchors put them {shift:+.2f} s relative "
+        f"to the LRC (spread {spread:.2f} s, {agree}/{len(diffs)} within {LRC_TOL_S:g} s)")
+    if check:
+        ok = len(diffs) >= LRC_CHECK_MIN and agree >= LRC_CHECK_AGREE * len(diffs)
+    else:
+        ok = spread <= 1.5 or (bool(diffs) and agree >= 0.6 * len(diffs))
+    if not ok:
+        if check:
+            log("synced lyrics: the transcript does not confirm the LRC timing → dropped")
+        elif not any(raw):
+            return [(s, e) for s, e in lrc], len(lines)
+        return raw, sum(1 for w in raw if w)
+    # The LRC's line times, each shifted by the median offset of the nearest agreeing anchors (follows a take that
+    # drifts a little). A line's own anchor is not used for its window: it covers only the words Whisper matched, and
+    # in a repeated chorus some of them belong to the next repetition — «Чао, бамбино» (2026-12-13): a start that
+    # agreed, an end 3 s late, the next line squeezed; or the first word missed and the line 1.8 s late.
+    agreeing = [(k, w[0] - t[0]) for k, (w, t) in enumerate(zip(raw, lrc))
+                if w is not None and abs(w[0] - t[0] - shift) <= LRC_TOL_S]
+
+    def local_shift(k: int) -> float:
+        near = sorted(d for _, d in sorted(agreeing, key=lambda a: abs(a[0] - k))[:LRC_LOCAL_N])
+        return near[len(near) // 2] if near else shift
+
+    out: list[tuple[float, float] | None] = []
+    fixed = past = 0
+    for k, (w, (s, e)) in enumerate(zip(raw, lrc)):
+        sh = local_shift(k)
+        contradicts = w is not None and abs(w[0] - s - shift) > LRC_TOL_S
+        if s + sh >= total - 0.5:
+            past += 1
+            out.append(None if contradicts else w)
+            continue
+        fixed += contradicts
+        out.append((max(0.0, s + sh), min(total, e + sh)))
+    if fixed:
+        log(f"synced lyrics: {fixed} anchors contradicted the LRC by > {LRC_TOL_S:g} s")
+    if past:
+        log(f"synced lyrics: {past} lines are past the end of this audio in the LRC → placed after the last sung line")
+    return out, sum(1 for w in out if w)
+
+
+SEC_PER_CHAR = 0.28  # rough singing pace used when a line has no anchors
+
+
+def fill_windows(lines: list[dict], windows: list[tuple[float, float] | None], total: float,
+                 voiced: list[bool] | None = None, frame_s: float = 0.1, pad: bool = True) -> list[tuple[float, float]]:
+    """Give unanchored lines a window between their anchored neighbours: only over voiced time, sized by text
+    length (≈0.28 s/char), packed towards the neighbour they follow — never stretched over long gaps.
+    pad=False: the windows as placed, without pad_windows."""
+    n = len(lines)
+    out: list[tuple[float, float] | None] = list(windows)
+    nframes = int(total / frame_s)
+    voiced = voiced or [True] * nframes
+
+    def voiced_span(t0: float, need: float, forward: bool = True) -> tuple[float, float]:
+        """Walk from t0 over voiced frames until `need` seconds of voice are covered."""
+        got, f = 0.0, int(t0 / frame_s)
+        step = 1 if forward else -1
+        start = end = t0
+        while 0 <= f < nframes and got < need:
+            if voiced[f]:
+                got += frame_s
+                if forward:
+                    end = (f + 1) * frame_s
+                else:
+                    start = f * frame_s
+            f += step
+        return (start, end) if forward else (start, t0)
+
+    i = 0
+    while i < n:
+        if out[i] is not None:
+            i += 1
+            continue
+        j = i
+        while j < n and out[j] is None:
+            j += 1
+        left = out[i - 1][1] if i > 0 else 0.0
+        right = out[j][0] if j < n else total
+        need = [max(0.8, len(lines[k]["text"]) * SEC_PER_CHAR) for k in range(i, j)]
+        if j < n and i > 0:
+            # between two anchors: share the voiced time in that gap proportionally
+            avail = sum(frame_s for f in range(int(left / frame_s), min(nframes, int(right / frame_s))) if voiced[f])
+            scale = min(1.0, avail / max(0.1, sum(need)))
+            t = left
+            for k, d in zip(range(i, j), need):
+                s_, e_ = voiced_span(t, d * scale)
+                out[k] = (s_, min(e_, right))
+                t = out[k][1]
+        elif j < n:
+            # leading lines: pack them right before the first anchor, walking backwards over voiced audio
+            t = right
+            for k, d in reversed(list(zip(range(i, j), need))):
+                s_, e_ = voiced_span(t, d, forward=False)
+                out[k] = (max(0.0, s_), t)
+                t = out[k][0]
+        else:
+            # trailing lines: pack them right after the last anchor
+            t = left
+            for k, d in zip(range(i, j), need):
+                s_, e_ = voiced_span(t, d)
+                out[k] = (t, max(e_, t + 0.5))
+                t = out[k][1]
+        i = j
+    return pad_windows(out, total) if pad else out  # type: ignore[arg-type]
+
+
+def pad_windows(out: list[tuple[float, float]], total: float) -> list[tuple[float, float]]:
+    """Pad a little for words the transcript missed at the edges, but never past the midpoint to a neighbour:
+    audio of the next phrase inside the window makes CTC pile the last syllables up at the window end."""
+    n = len(out)
+    final: list[tuple[float, float]] = []
+    for k, (s, e) in enumerate(out):
+        s2 = max(0.0, s - 0.35)
+        e2 = min(total, e + 0.35)
+        if k > 0:
+            s2 = max(s2, (out[k - 1][1] + s) / 2)
+        if k + 1 < n:
+            e2 = min(e2, (e + out[k + 1][0]) / 2)
+        if e2 - s2 < 0.4:
+            e2 = min(total, s2 + 0.4)
+        final.append((s2, e2))
+    return final
+
+
+CTC_CHUNK_S = 30.0  # the alignment model hears a long gap in pieces of this length (memory)
+RUN_MIN_SHARE = 0.3  # a run placed into less than this share of the time its text needs (or of the gap) piled up
+
+
+def ctc_chars(text: str, t0: float, t1: float, audio, model_a, meta) -> list[tuple[float, float] | None]:
+    """Forced alignment of `text` over audio t0…t1 (whisperx's trellis, the model run in CTC_CHUNK_S pieces, so a
+    minute-long gap does not need gigabytes) → (start, end) of every non-space character, None where unknown."""
+    import torch
+    from whisperx.alignment import backtrack_beam, get_trellis, merge_repeats
+
+    dictionary = meta["dictionary"]
+    blank_id = next((code for ch, code in dictionary.items() if ch in ("[pad]", "<pad>")), 0)
+    body = text.strip()
+    clean = ["|" if ch == " " else (ch if ch in dictionary else "*") for ch in body.lower()]
+    tokens = [dictionary.get(c, -1) for c in clean]
+    wave = torch.from_numpy(audio[int(t0 * 16000):int(t1 * 16000)]).unsqueeze(0)
+    step = int(CTC_CHUNK_S * 16000)
+    parts = []
+    with torch.inference_mode():
+        for a in range(0, wave.shape[1], step):
+            piece = wave[:, a:a + step]
+            if piece.shape[1] < 400:
+                piece = torch.nn.functional.pad(piece, (0, 400 - piece.shape[1]))
+            em = model_a(piece)[0] if meta["type"] == "torchaudio" else model_a(piece).logits
+            parts.append(torch.log_softmax(em, dim=-1)[0])
+    emission = torch.cat(parts)
+    if emission.size(0) <= len(tokens):
+        return [None] * sum(1 for ch in body if ch != " ")
+    trellis = get_trellis(emission, tokens, blank_id)
+    path = backtrack_beam(trellis, emission, tokens, blank_id, beam_width=2)
+    if path is None:
+        return [None] * sum(1 for ch in body if ch != " ")
+    segs = merge_repeats(path, "".join(clean))
+    ratio = (t1 - t0) / (trellis.size(0) - 1)
+    return [(t0 + sg.start * ratio, t0 + sg.end * ratio) if ch != "*" else None
+            for ch, sg in zip(clean, segs) if ch != "|"]
+
+
+def place_runs(lines: list[dict], raw: list[tuple[float, float] | None], windows: list[tuple[float, float]],
+               audio, model_a, meta) -> tuple[list[tuple[float, float]], int]:
+    """Lines without anchors between two anchored ones were only spread by text length (fill_windows). When Whisper
+    lost a whole passage — a repeated chorus — that guess is many seconds off, so the run's text is force-aligned as
+    one piece over the whole gap and each line gets the span of its characters. → (windows, lines placed)."""
+    out = list(windows)
+    placed = 0
+    n = len(lines)
+    i = 0
+    while i < n:
+        if raw[i] is not None:
+            i += 1
+            continue
+        j = i
+        while j < n and raw[j] is None:
+            j += 1
+        if i > 0 and j < n and raw[j][0] - raw[i - 1][1] > 0.5:  # type: ignore[index]
+            lo, hi = raw[i - 1][1], raw[j][0]  # type: ignore[index]
+            try:
+                times = ctc_chars(" ".join(lines[k]["text"] for k in range(i, j)), lo, hi, audio, model_a, meta)
+            except Exception as e:  # noqa: BLE001
+                log(f"run {i}..{j - 1}: alignment failed ({e}); keeping the spread")
+                times = []
+            pos = 0
+            spans: list[tuple[float, float] | None] = []
+            for k in range(i, j):
+                cnt = sum(1 for ch in lines[k]["text"] if ch != " ")
+                timed = [t for t in times[pos:pos + cnt] if t is not None]
+                pos += cnt
+                # a line squeezed into a few frames was not found (CTC piled it up): keep the spread for it
+                ok = timed and timed[-1][1] - timed[0][0] >= 0.04 * cnt
+                spans.append((timed[0][0], timed[-1][1]) if ok else None)
+            found = [s for s in spans if s]
+            need = sum(max(0.8, len(lines[k]["text"]) * SEC_PER_CHAR) for k in range(i, j))
+            if found and found[-1][1] - found[0][0] < RUN_MIN_SHARE * min(need, hi - lo):
+                # «Hijo de la luna»: «Ah / Ah / Hijo de la luna» put into one second of a 20-second gap
+                log(f"lines {i}..{j - 1}: the alignment piled them up into {found[-1][1] - found[0][0]:.1f} s; "
+                    f"keeping the spread")
+                found = []
+            if found and len(found) * 2 >= len(spans):
+                # the few lines CTC could not find: between the found ones, by text length
+                a = 0
+                while a < len(spans):
+                    if spans[a] is not None:
+                        a += 1
+                        continue
+                    b = a
+                    while b < len(spans) and spans[b] is None:
+                        b += 1
+                    left = spans[a - 1][1] if a > 0 else lo  # type: ignore[index]
+                    right = spans[b][0] if b < len(spans) else hi  # type: ignore[index]
+                    sizes = [max(1, len(lines[i + c]["text"])) for c in range(a, b)]
+                    t = left
+                    for c, size in zip(range(a, b), sizes):
+                        d = max(0.0, right - left) * size / sum(sizes)
+                        spans[c] = (t, t + d)
+                        t += d
+                    a = b
+                for k, sp in zip(range(i, j), spans):
+                    out[k] = sp  # type: ignore[assignment]
+                placed += j - i
+                log(f"lines {i}..{j - 1} (Whisper did not hear them): placed by aligning their text over "
+                    f"{lo:.1f}–{hi:.1f} s")
+        i = j
+    return out, placed
+
+
+# ---------------------------------------------------------------------------------------------
+_hyph = {}
+
+
+def syllables(word: str, lang: str) -> list[str]:
+    """pyhyphen syllables for the language (dictionary installed on demand), else vowel-based split."""
+    core = word.strip()
+    if not core:
+        return [word]
+    try:
+        h = _hyph.get(lang)
+        if h is None:
+            from hyphen import Hyphenator, dictools
+
+            installed = dictools.list_installed()
+            key = next((k for k in installed if k.split("_")[0] == lang), None)
+            if key is None:
+                cand = next((k for k in dictools.LANGUAGES if k.split("_")[0] == lang), None)
+                if cand:
+                    dictools.install(cand)
+                    key = cand
+            h = Hyphenator(key) if key else False
+            _hyph[lang] = h
+        if h:
+            parts = _merge_hyphens(h.syllables(re.sub(r"[^\w'-]", "", core)))
+            if parts and "".join(parts) == re.sub(r"[^\w'-]", "", core):
+                return _reattach(core, parts)
+    except Exception as e:  # noqa: BLE001
+        log(f"hyphenator unavailable for {lang}: {e}")
+        _hyph[lang] = False
+    return _reattach(core, _merge_hyphens(vowel_split(re.sub(r"[^\w'-]", "", core))))
+
+
+def _merge_hyphens(parts: list[str]) -> list[str]:
+    out: list[str] = []
+    for p in parts:
+        if out and (p in ("-", "'") or out[-1].endswith("-")):
+            out[-1] += p
+        else:
+            out.append(p)
+    return out
+
+
+def vowel_split(w: str) -> list[str]:
+    """Split after each vowel group, keeping single trailing consonants with the last vowel."""
+    if not w:
+        return [w]
+    idx = [i for i, ch in enumerate(w.lower()) if ch in VOWELS]
+    if len(idx) <= 1:
+        return [w]
+    cuts = []
+    for a, b in zip(idx, idx[1:]):
+        gap = b - a - 1  # consonants between the vowels
+        cuts.append(a + 1 + (gap // 2 if gap > 1 else 0))
+    parts, prev = [], 0
+    for c in cuts:
+        parts.append(w[prev:c])
+        prev = c
+    parts.append(w[prev:])
+    return [p for p in parts if p]
+
+
+def _reattach(original: str, parts: list[str]) -> list[str]:
+    """Put punctuation that was stripped for syllabification back on the first / last syllable."""
+    m = re.match(r"^([^\w'-]*)(.*?)([^\w'-]*)$", original)
+    lead, _core, trail = m.groups() if m else ("", original, "")
+    if not parts:
+        return [original]
+    parts = list(parts)
+    parts[0] = lead + parts[0]
+    parts[-1] = parts[-1] + trail
+    return parts
+
+
+# ---------------------------------------------------------------------------------------------
+TINY_S = 0.15  # sung syllables are longer than this; two or more such "syllables" in a line mean CTC piled them up
+
+
+def fix_pileups(syls: list[dict]) -> int:
+    """wav2vec2 (a speech model) often cannot place characters inside soft or sustained singing and piles the
+    remaining syllables into a few frames. The line's boundaries come from Whisper anchors and are sound, so
+    when a line shows that pattern, spread ALL its syllables evenly over the line by syllable length."""
+    if len(syls) < 2:
+        return 0
+    durs = [(x["end"] or 0) - (x["start"] or 0) for x in syls]
+    tiny = sum(1 for d in durs if d <= TINY_S + 1e-6)
+    if tiny == 1:
+        # a single squeezed syllable right after a long one ("дит[1.65 s] сон[0.15 s]"): share that span
+        k = next(i for i, d in enumerate(durs) if d <= TINY_S + 1e-6)
+        if k > 0 and durs[k - 1] >= 2 * max(0.2, sorted(durs)[len(durs) // 2]):
+            a, b = syls[k - 1], syls[k]
+            left, right = a["start"], b["end"]
+            tot = a["n"] + b["n"]
+            a["end"] = b["start"] = left + (right - left) * a["n"] / tot
+            return 2
+        return 0
+    if tiny < 2:
+        return 0
+    left, right = syls[0]["start"], syls[-1]["end"]
+    if right - left < 0.3 * len(syls):
+        right = left + 0.3 * len(syls)  # a whole phrase cannot be shorter than ~0.3 s per syllable
+    tot = sum(x["n"] for x in syls)
+    t = left
+    for x in syls:
+        d = (right - left) * x["n"] / tot
+        x["start"], x["end"] = t, t + d
+        t += d
+    return len(syls)
+
+
+SNAP_BACK_S = 0.30    # how far before the CTC time a note onset may be (CTC lags, and consonants precede voicing)
+SNAP_FWD_S = 0.20     # how far after
+VOICE_GAP_S = 0.20    # a gap this long without voice (pitch or loudness) ends a held syllable (consonant clusters are shorter)
+HOLD_LEVEL = 0.30     # ...loudness counts as "still singing" above this fraction of the syllable's peak
+
+
+def pitch_track(audio, sr: int = 16000):
+    """SwiftF0: voiced frames and note onsets (pitch-change or voicing-start points), 16 ms hop."""
+    from swift_f0 import SwiftF0, segment_notes
+
+    res = SwiftF0(fmin=60.0, fmax=1200.0).detect_from_array(audio, sr)
+    notes = segment_notes(res, split_semitone_threshold=0.8, min_note_duration=0.05, unvoiced_grace_period=0.03)
+    onsets = sorted({round(float(n.start), 3) for n in notes})
+    ts = [float(t) for t in res.timestamps]
+    voiced = [bool(v) for v in res.voicing]
+    import math
+
+    midi = [(69 + 12 * math.log2(float(f) / 440.0)) if (v and f and f > 0) else None
+            for f, v in zip(res.pitch_hz, res.voicing)]
+    return ts, voiced, onsets, midi
+
+
+def snap_to_notes(lines: list[dict], audio) -> dict:
+    """Move syllable starts onto note onsets found in the vocal pitch track and let syllables last until the
+    next syllable or until the voice stops — the CTC alignment only gives rough positions."""
+    import numpy as np
+
+    ts, voiced, onsets, midi = pitch_track(audio)
+    if not ts:
+        return {"snapped": 0, "total": 0}
+    hop = ts[1] - ts[0] if len(ts) > 1 else 0.016
+    n_frames = len(ts)
+    fr = int(round(hop * 16000))
+    rms = np.sqrt(np.mean(audio[: (len(audio) // fr) * fr].reshape(-1, fr) ** 2, axis=1) + 1e-12)
+
+    def frame(t: float) -> int:
+        return max(0, min(n_frames - 1, int(t / hop)))
+
+    def level(f: int) -> float:
+        return float(rms[f]) if 0 <= f < len(rms) else 0.0
+
+    def voiced_end(t0: float, limit: float) -> float:
+        """End of the sung sound starting near t0: pitched, or still loud (breathy tail of a held vowel);
+        gaps shorter than VOICE_GAP_S do not end it. Capped at limit."""
+        f = frame(t0)
+        look = 0  # the syllable may start on consonants ("жд-ут"): look ahead for the vowel's voicing
+        while f < n_frames and not voiced[f] and look < int(0.35 / hop):
+            f += 1
+            look += 1
+        if f >= n_frames or not voiced[f]:
+            return t0
+        peak = max(level(g) for g in range(f, min(n_frames, f + int(0.4 / hop))))
+        gap = 0
+        last = f
+        while f < n_frames and ts[f] < limit:
+            if voiced[f] or level(f) > HOLD_LEVEL * peak:
+                last = f
+                gap = 0
+            else:
+                gap += 1
+                if gap * hop >= VOICE_GAP_S:
+                    break
+            f += 1
+        return min(limit, ts[last] + hop)
+
+    all_syl = [syl for line in lines for syl in line["syllables"]]
+    snapped = 0
+    prev_start = -1.0
+    oi = 0  # onsets are consumed in order so two syllables never share one
+    for k, syl in enumerate(all_syl):
+        t = syl["start"] / 1000
+        while oi < len(onsets) and onsets[oi] <= prev_start:
+            oi += 1
+        best, best_cost, best_j = None, None, None
+
+        def after_rest(o: float) -> bool:
+            f0 = frame(o)
+            return all(not voiced[g] for g in range(max(0, f0 - int(0.1 / hop)), f0))
+
+        if syl.get("tiny") and k > 0:
+            # CTC squeezed this syllable (usually against the end of its line): its time is unreliable, so
+            # take the first attack after a rest anywhere between the previous syllable and here
+            # (the previous syllable's END is unreliable too — it absorbed this one — so start from its START)
+            prev_start_t = all_syl[k - 1]["start"] / 1000 + 0.1
+            for jj in range(oi, len(onsets)):
+                o = onsets[jj]
+                if o >= t + SNAP_FWD_S:
+                    break
+                if o >= prev_start_t and after_rest(o):
+                    best, best_j = o, jj
+                    break
+        if best is None:
+            j = oi
+            while j < len(onsets) and onsets[j] <= t + SNAP_FWD_S:
+                o = onsets[j]
+                if o >= t - SNAP_BACK_S:
+                    cost = (t - o) * 0.8 if o <= t else (o - t) * 1.2  # prefer the earlier onset
+                    if best_cost is None or cost < best_cost:
+                        best, best_cost, best_j = o, cost, j
+                j += 1
+        if best is not None:
+            syl["start"] = round(best * 1000)
+            oi = best_j + 1
+            snapped += 1
+        syl["start"] = max(syl["start"], round((prev_start + MIN_SYL_MS / 1000) * 1000)) if prev_start >= 0 else syl["start"]
+        prev_start = syl["start"] / 1000
+    # line starts: CTC (a speech model) tends to place the first word of a sung phrase late. If the voice is
+    # already sounding before it — a run of voiced/loud frames leading into the CTC start with only short gaps —
+    # the phrase really began at the start of that run, so pull the first syllable back to it.
+    pulled = 0
+    prev_line_end = 0.0
+    for line in lines:
+        if not line["syllables"]:
+            continue
+        first = line["syllables"][0]
+        t0 = first["start"] / 1000
+        f = frame(t0)
+        line_end_f = frame(max(x["end"] for x in line["syllables"]) / 1000)
+        # the melody register of this line: median pitch of its voiced frames; bleed / low hum lies far below it
+        pitches = sorted(m for m in midi[f:line_end_f + 1] if m is not None)
+        register = pitches[len(pitches) // 2] if pitches else None
+        peak = max((level(g) for g in range(max(0, f - int(1.5 / hop)), min(n_frames, f + int(0.4 / hop)))), default=0.0)
+
+        def sung(g: int) -> bool:  # a pitched frame in this line's register, audibly loud
+            return bool(voiced[g]) and level(g) > 0.2 * peak and                 (register is None or midi[g] is None or abs(midi[g] - register) <= 9)
+
+        g = f - 1
+        gap = 0
+        run_start = f
+        floor = max(prev_line_end + 0.05, t0 - 1.5)
+        while g >= 0 and ts[g] >= floor:
+            if sung(g):
+                run_start = g          # only melody frames move the phrase start earlier
+                gap = 0
+            elif level(g) > HOLD_LEVEL * peak:
+                gap = 0                # a loud consonant/breath keeps the run alive but does not extend it
+            else:
+                gap += 1
+                if gap * hop > 0.3:
+                    break
+            g -= 1
+        new_start = ts[run_start]
+        # land on a detected note onset if there is one right there
+        near = [o for o in onsets if abs(o - new_start) <= 0.08]
+        if near:
+            new_start = min(near)
+        if t0 - new_start >= 0.15:
+            first["start"] = round(new_start * 1000)
+            pulled += 1
+        prev_line_end = max(x["end"] for x in line["syllables"]) / 1000
+    # ends
+    for k, syl in enumerate(all_syl):
+        start = syl["start"] / 1000
+        nxt = all_syl[k + 1]["start"] / 1000 if k + 1 < len(all_syl) else ts[-1] + hop
+        if nxt - start <= 0.6:
+            end = nxt - 0.01
+        else:
+            end = voiced_end(start, min(nxt - 0.03, start + MAX_HOLD_S))
+            end = max(end, start + 0.15)
+        syl["end"] = round(max(end, start + MIN_SYL_MS / 1000) * 1000)
+    for line in lines:
+        if line["syllables"]:
+            line["start"] = line["syllables"][0]["start"]
+            line["end"] = line["syllables"][-1]["end"]
+    return {"snapped": snapped, "pulled_back": pulled, "total": len(all_syl), "onsets": len(onsets)}
+
+
+ONSET_LEAD_S = 0.05   # a voiced onset follows the consonant that starts the syllable
+MAX_HOLD_S = 2.5      # a held note is never extended further than this past its CTC end
+JOIN_GAP_S = 0.45     # syllables closer than this are one phrase: each lasts until the next begins
+
+
+def envelope(audio, sr: int = 16000, frame_s: float = 0.02):
+    import numpy as np
+
+    n = int(sr * frame_s)
+    frames = len(audio) // n
+    return np.sqrt(np.mean(audio[: frames * n].reshape(frames, n) ** 2, axis=1) + 1e-12), frame_s
+
+
+def refine_timing(lines: list[dict], audio) -> None:
+    """Make note lengths match the singing: CTC gives onsets, so extend each syllable until the next one
+    starts (continuous phrase) or until the vocal level drops (held last syllable), and pull onsets earlier."""
+    env, fs = envelope(audio)
+    total_s = len(env) * fs
+
+    def level(t: float) -> float:
+        i = int(t / fs)
+        return float(env[i]) if 0 <= i < len(env) else 0.0
+
+    all_syl = [(li, si, syl) for li, line in enumerate(lines) for si, syl in enumerate(line["syllables"])]
+    for k, (li, si, syl) in enumerate(all_syl):
+        start, end = syl["start"] / 1000, syl["end"] / 1000
+        nxt = all_syl[k + 1][2]["start"] / 1000 if k + 1 < len(all_syl) else total_s
+        if nxt - end <= JOIN_GAP_S:
+            end = max(end, nxt - 0.02)
+        else:
+            # sustain: keep going while the vocal stays above 30 % of the syllable's own peak
+            peak = max((level(t) for t in _frange(start, min(end + 0.3, nxt), fs)), default=0.0)
+            t = end
+            while t < min(nxt - 0.05, start + MAX_HOLD_S, total_s) and level(t) > 0.30 * peak:
+                t += fs
+            end = max(end, t)
+        syl["end"] = round(end * 1000)
+    # onsets a little earlier, never before the previous syllable ends
+    prev_end = 0
+    for _, _, syl in all_syl:
+        syl["start"] = max(prev_end, round(syl["start"] - ONSET_LEAD_S * 1000))
+        if syl["end"] <= syl["start"] + MIN_SYL_MS:
+            syl["end"] = syl["start"] + MIN_SYL_MS
+        prev_end = syl["end"]
+    for line in lines:
+        if line["syllables"]:
+            line["start"] = line["syllables"][0]["start"]
+            line["end"] = line["syllables"][-1]["end"]
+
+
+def _frange(a: float, b: float, step: float):
+    t = a
+    while t < b:
+        yield t
+        t += step
+
+
+def main() -> int:
+    req = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    lang = (req.get("language") or "en").split("-")[0]
+    lines = [dict(l) for l in req["lines"] if str(l.get("text", "")).strip()]
+    import whisperx
+
+    audio = whisperx.load_audio(req["audio"])
+    total = len(audio) / 16000.0
+    log(f"audio {total:.1f}s, {len(lines)} lines, language {lang}")
+
+    model_a, meta = whisperx.load_align_model(language_code=lang, device="cpu")
+    trans = transcribe_words(audio, lang, req.get("whisper", "small"), model_a, meta)
+    log(f"transcript words: {len(trans)}")
+    Path(sys.argv[2]).with_suffix(".transcript.json").write_text(
+        json.dumps([[w, round(a, 2), round(b, 2)] for w, a, b in trans], ensure_ascii=False), encoding="utf-8")
+    out_lines, anchored = align_lines(lines, audio, trans, model_a, meta, lang)
+    Path(sys.argv[2]).write_text(json.dumps({"lines": out_lines, "anchored": anchored,
+                                             "interpolated": len(lines) - anchored}, ensure_ascii=False), encoding="utf-8")
+    log(f"aligned {len(out_lines)} lines")
+    return 0
+
+
+def align_lines(lines: list[dict], audio, trans: list[tuple[str, float, float]], model_a, meta,
+                lang: str) -> tuple[list[dict], int]:
+    """The lyric lines + Whisper's words → timed lines with syllables. → (lines, number anchored by the transcript)"""
+    import whisperx
+
+    total = len(audio) / 16000.0
+    clean = clean_transcript(trans)
+    loud = voiced_mask(audio)
+    holes = transcript_holes(clean, loud)
+    for s, e, v in holes:
+        if v >= HOLE_MIN_S:
+            log(f"no words heard in {s:.1f}–{e:.1f} s, though {v:.0f} s of it is sung")
+    raw, anchored = anchor_lines(lines, clean, hole_slots(holes, loud))
+    if all(l.get("start") is not None for l in lines):
+        raw, anchored = apply_lrc(lines, raw, total)
+    windows = fill_windows(lines, raw, total, voiced_mask(audio, clean), pad=False)
+    windows, placed = place_runs(lines, raw, windows, audio, model_a, meta)
+    windows = pad_windows(windows, total)
+    log(f"anchored lines: {anchored}/{len(lines)}; placed by their text: {placed}")
+
+    segments = [{"start": s, "end": e, "text": l["text"]} for l, (s, e) in zip(lines, windows)]
+    aligned = whisperx.align(segments, model_a, meta, audio, "cpu", return_char_alignments=True)
+
+    out_lines = []
+    prev_end = 0.0
+    for l, seg, (win_s, win_e) in zip(lines, aligned["segments"], windows):
+        chars = seg.get("chars") or []
+        # syllables with the times CTC managed to give their characters (None where it gave up)
+        syls: list[dict] = []
+        words_out: list[dict] = []
+        ci = 0
+        for w in l["text"].split():
+            wchars = []
+            while ci < len(chars) and chars[ci]["char"] == " ":
+                ci += 1
+            for ch in w:
+                if ci < len(chars) and chars[ci]["char"] == ch:
+                    wchars.append(chars[ci]); ci += 1
+                else:
+                    wchars.append({"char": ch, "start": None, "end": None})
+            parts = syllables(w, lang)
+            pos = 0
+            first_word_syl = len(syls)
+            for si, part in enumerate(parts):
+                pc = wchars[pos:pos + len(part)]; pos += len(part)
+                timed = [c for c in pc if c.get("start") is not None]
+                syls.append({"text": part + (" " if si == len(parts) - 1 else ""), "n": max(1, len(part)),
+                             "start": float(timed[0]["start"]) if timed else None,
+                             "end": float(timed[-1]["end"]) if timed else None})
+            wt = [x for x in syls[first_word_syl:] if x["start"] is not None]
+            words_out.append({"text": w, "start": wt[0]["start"] if wt else None, "end": wt[-1]["end"] if wt else None})
+        if not syls:
+            continue
+        # fill untimed syllables: spread them over the gap between the neighbouring known points, by length
+        lo = max(prev_end, win_s)
+        hi = win_e
+        i = 0
+        while i < len(syls):
+            if syls[i]["start"] is not None:
+                i += 1
+                continue
+            j = i
+            while j < len(syls) and syls[j]["start"] is None:
+                j += 1
+            left = syls[i - 1]["end"] if i > 0 and syls[i - 1]["end"] is not None else (syls[i - 1]["start"] if i > 0 else lo)
+            right = syls[j]["start"] if j < len(syls) else hi
+            if right <= left:
+                right = left + 0.1 * (j - i)
+            tot = sum(x["n"] for x in syls[i:j])
+            t = left
+            for x in syls[i:j]:
+                d = (right - left) * x["n"] / tot
+                x["start"], x["end"] = t, t + d
+                t += d
+            i = j
+        for x in syls:
+            x["tiny"] = (x["end"] or 0) - (x["start"] or 0) <= TINY_S + 1e-6
+        if fix_pileups(syls):
+            for x in syls:
+                x["tiny"] = False
+        # monotonic, no zero-length, ends default to the next start
+        t_prev = lo
+        for k, x in enumerate(syls):
+            x["start"] = max(x["start"], t_prev)
+            nxt = syls[k + 1]["start"] if k + 1 < len(syls) else None
+            if x["end"] is None or x["end"] <= x["start"]:
+                x["end"] = nxt if nxt and nxt > x["start"] else x["start"] + 0.15
+            if nxt is not None and nxt < x["end"]:
+                x["end"] = max(x["start"] + MIN_SYL_MS / 1000, nxt)
+            t_prev = x["end"]
+        syls_out = [{"text": x["text"], "start": round(x["start"] * 1000), "end": round(x["end"] * 1000),
+                     "tiny": bool(x.get("tiny"))} for x in syls]
+        prev_end = syls[-1]["end"]
+        for wd in words_out:
+            wd["start"] = round((wd["start"] or 0) * 1000); wd["end"] = round((wd["end"] or 0) * 1000)
+        out_lines.append({"text": l["text"], "start": syls_out[0]["start"], "end": syls_out[-1]["end"],
+                          "words": words_out, "syllables": syls_out})
+    try:
+        info = snap_to_notes(out_lines, audio)
+        log(f"note snapping: {info}")
+    except Exception as e:  # noqa: BLE001
+        log(f"note snapping unavailable ({e}); using CTC timing")
+        refine_timing(out_lines, audio)
+    # onsets a touch earlier, keep everything monotonic
+    prev_end = 0
+    for line in out_lines:
+        for syl in line["syllables"]:
+            syl["start"] = max(prev_end, syl["start"] - round(ONSET_LEAD_S * 1000))
+            if syl["end"] <= syl["start"] + MIN_SYL_MS:
+                syl["end"] = syl["start"] + MIN_SYL_MS
+            prev_end = syl["end"]
+        if line["syllables"]:
+            line["start"] = line["syllables"][0]["start"]
+            line["end"] = line["syllables"][-1]["end"]
+    return out_lines, anchored
+
+
+if __name__ == "__main__":
+    sys.exit(main())

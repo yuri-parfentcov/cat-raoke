@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Любимые исполнители") }} — Cat RaOke{% endblock %}
+{% block content %}
+<style>
+  .fav-row { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); margin-bottom: 8px; }
+  .fav-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; }
+  .fav-head:hover { background: var(--bg3); border-radius: var(--radius); }
+  .fav-head img { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+  .fav-head .name { font-weight: 700; font-size: 1.133rem; }
+  .fav-head .cnt { color: var(--muted); font-size: .867rem; }
+  .fav-head .actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .fav-body { border-top: 1px solid var(--line); padding: 6px 14px 10px; }
+  .fav-row.open .fav-head .chev { transform: rotate(90deg); }
+  .chev { color: var(--muted); transition: transform .15s; }
+</style>
+<div class="row" style="align-items:center;margin-bottom:12px">
+  <h1 style="margin:0;flex:0 0 auto">{{ _("Любимые исполнители") }}</h1>
+  <div class="search" style="flex:1">
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Фильтр по имени') }}" autocomplete="off"
+           hx-get="/favorites" hx-trigger="input changed delay:250ms, search" hx-target="#fav-rows">
+  </div>
+</div>
+<div id="fav-rows" hx-get="/favorites" hx-trigger="favorites-changed from:body" hx-include="input[name=q]" hx-swap="innerHTML">
+  {% include "favorites_rows.html" %}
+</div>
+<div class="card" style="margin-top:18px">
+  <label style="margin-top:0">{{ _("Добавить исполнителя") }}</label>
+  <input type="search" name="artist" placeholder="{{ _('Имя исполнителя — покажу совпадения из каталога') }}" autocomplete="off"
+         hx-get="/favorites/suggest" hx-trigger="input changed delay:500ms, search" hx-target="#fav-suggest">
+  <div id="fav-suggest" style="margin-top:8px"></div>
+</div>
+<script>
+  document.addEventListener('click', function (e) {
+    var h = e.target.closest('.fav-head'); if (!h || e.target.closest('.actions')) return;
+    h.parentNode.classList.toggle('open');
+    var b = h.parentNode.querySelector('.fav-body'); if (b) b.hidden = !h.parentNode.classList.contains('open');
+  });
+</script>
+{% endblock %}

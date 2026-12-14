@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Добавить") }} — Cat RaOke{% endblock %}
+{% block content %}
+<h1>{{ _("Добавить песни") }}</h1>
+{% if not usdb_ok %}<div class="note warn">{{ _h('USDB-логин не настроен — ноты будут только автогенерацией. <a href="/settings">Настроить</a>') }}</div>{% endif %}
+{% if not ultrasinger_ok %}<div class="note warn">{{ _("UltraSinger не найден — автогенерация нот недоступна, работают только песни с USDB.") }}</div>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">{{ _("🔎 Найти песню") }}</h2>
+  <div id="favorites" hx-get="/favorites/strip" hx-trigger="load, favorites-changed from:body" hx-swap="innerHTML"></div>
+  <input type="search" name="q" placeholder="{{ _('Исполнитель (вся дискография по альбомам) или название песни') }}" value="{{ q or '' }}"
+         hx-get="/search" hx-trigger="{% if q %}load, {% endif %}input changed delay:600ms, search" hx-target="#catalog-results" hx-indicator="#cat-ind" autocomplete="off">
+  <div id="cat-ind" class="htmx-indicator load-ind"><span class="spinner"></span>{{ _("Собираю дискографию (первый раз до 10 с)…") }}</div>
+  <div id="catalog-results" style="margin-top:10px"></div>
+  <p class="muted" style="font-size:.867rem">{{ _("▶ — 30-секундный фрагмент, чтобы узнать песню. «Добавить» подбирает запись на YouTube по названию и длительности; если у песни есть бейдж USDB, берутся готовые ноты оттуда.") }}</p>
+  <audio id="cat-preview" preload="none"></audio>
+  <script>
+    var catBtn = null;
+    function previewTrack(url, btn) {
+      var a = document.getElementById('cat-preview');
+      if (catBtn === btn && !a.paused) { a.pause(); btn.textContent = '▶'; catBtn = null; return; }
+      if (catBtn) catBtn.textContent = '▶';
+      a.src = url; a.play(); btn.textContent = '■'; catBtn = btn;
+      a.onended = function () { btn.textContent = '▶'; catBtn = null; };
+    }
+  </script>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ _("🔎 Поиск в USDB (готовые ноты)") }}</h2>
+  <form class="row" hx-get="/usdb/search" hx-target="#usdb-results" hx-indicator="#usdb-ind">
+    <div><label>{{ _("Исполнитель") }}</label><input type="text" name="artist" placeholder="Queen"></div>
+    <div><label>{{ _("Название") }}</label><input type="text" name="title" placeholder="Bohemian Rhapsody"></div>
+    <div style="flex:0"><button class="btn primary">{{ _("Искать") }}</button> <span id="usdb-ind" class="htmx-indicator" title="{{ _('Ищу в USDB…') }}"><span class="spinner"></span></span></div>
+  </form>
+  <div id="usdb-results" style="margin-top:12px"></div>
+  <details style="margin-top:8px"><summary class="muted">{{ _("Добавить по номерам USDB") }}</summary>
+    <form method="post" action="/add/usdb" class="row">
+      <div><input type="text" name="ids" placeholder="1234 5678 9012"></div>
+      <div style="flex:0"><button class="btn">{{ _("Добавить") }}</button></div>
+    </form>
+  </details>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ _("▶ YouTube-ссылки") }}</h2>
+  <form method="post" action="/add/url">
+    <label>{{ _("Ссылки или id (по одной на строку)") }}</label>
+    <textarea name="urls" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+    <div class="row">
+      <div><label>{{ _("Исполнитель (необязательно, для одной ссылки)") }}</label><input type="text" name="artist"></div>
+      <div><label>{{ _("Название (необязательно)") }}</label><input type="text" name="title"></div>
+      <div><label>{{ _("Язык (для автонот)") }}</label><select name="language">
+          <option value="">{{ _("язык вокала: авто") }}</option>
+          <option value="ru">{{ _("русский") }}</option><option value="en">{{ _("английский") }}</option><option value="es">{{ _("испанский") }}</option>
+          <option value="de">{{ _("немецкий") }}</option><option value="fr">{{ _("французский") }}</option><option value="it">{{ _("итальянский") }}</option>
+          <option value="pt">{{ _("португальский") }}</option><option value="uk">{{ _("украинский") }}</option><option value="pl">{{ _("польский") }}</option>
+          <option value="ja">{{ _("японский") }}</option><option value="ko">{{ _("корейский") }}</option>
+        </select></div>
+      <div><label>{{ _("Ноты") }}</label>
+        <select name="notes">
+          <option value="prefer_usdb" {% if settings.pipeline.prefer_usdb %}selected{% endif %}>{{ _("USDB если найдётся, иначе авто") }}</option>
+          <option value="auto" {% if not settings.pipeline.prefer_usdb %}selected{% endif %}>{{ _("только авто (UltraSinger)") }}</option>
+          <option value="usdb_only">{{ _("только USDB") }}</option>
+        </select></div>
+      <div style="flex:0"><button class="btn primary">{{ _("В очередь") }}</button></div>
+      <div style="flex-basis:100%"><label>{{ _("Текст песни (необязательно — если вставить, слова возьмутся отсюда, а не из распознавания; можно LRC с таймкодами)") }}</label><textarea name="lyrics" placeholder="{{ _h('Несколько раз слышала я&#10;Этот усталый голос&#10;…') }}" style="min-height:70px"></textarea></div>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ _("📁 Свои файлы") }}</h2>
+  <form method="post" action="/add/file" enctype="multipart/form-data" class="row">
+    <div><label>{{ _("mp3 / flac / m4a / wav (можно несколько)") }}</label><input type="file" name="files" multiple accept="audio/*,video/*"></div>
+    <div><label>{{ _("Ноты") }}</label>
+      <select name="notes">
+        <option value="prefer_usdb" {% if settings.pipeline.prefer_usdb %}selected{% endif %}>{{ _("USDB если найдётся, иначе авто") }}</option>
+        <option value="auto" {% if not settings.pipeline.prefer_usdb %}selected{% endif %}>{{ _("только авто (UltraSinger)") }}</option>
+      </select></div>
+    <div><label>{{ _("Язык (для автонот)") }}</label><select name="language">
+          <option value="">{{ _("язык вокала: авто") }}</option>
+          <option value="ru">{{ _("русский") }}</option><option value="en">{{ _("английский") }}</option><option value="es">{{ _("испанский") }}</option>
+          <option value="de">{{ _("немецкий") }}</option><option value="fr">{{ _("французский") }}</option><option value="it">{{ _("итальянский") }}</option>
+          <option value="pt">{{ _("португальский") }}</option><option value="uk">{{ _("украинский") }}</option><option value="pl">{{ _("польский") }}</option>
+          <option value="ja">{{ _("японский") }}</option><option value="ko">{{ _("корейский") }}</option>
+        </select></div>
+    <div style="flex:0"><button class="btn primary">{{ _("Загрузить") }}</button></div>
+    <div style="flex-basis:100%"><label>{{ _("Текст песни (необязательно — если вставить, слова возьмутся отсюда, а не из распознавания; можно LRC с таймкодами)") }}</label><textarea name="lyrics" placeholder="{{ _h('Несколько раз слышала я&#10;Этот усталый голос&#10;…') }}" style="min-height:70px"></textarea></div>
+  </form>
+  <p class="muted" style="font-size:.867rem">{{ _("Автоноты: если текст не вставлен, он ищется в LRCLIB (бесплатная база текстов) и выравнивается по вокалу; только если текста нигде нет — слова распознаёт Whisper (ошибается на сложном вокале).") }}</p>
+  <p class="muted" style="font-size:.867rem">{{ _("Язык «авто» = Whisper угадывает по первым 30 с вокала и иногда ошибается (тихое вступление); для кириллических названий по умолчанию берётся русский. Если текст вышел мусорным — «Переделать» с явным языком.") }}</p>
+  <p class="muted" style="font-size:.867rem">{{ _h("Или просто положите файлы в папку <code>{dir}</code> — они подхватятся автоматически (например, торрент-клиент может складывать туда готовые файлы). Исполнитель и название берутся из тегов или имени файла «Исполнитель - Название.mp3».", dir=settings.inbox_dir) }}</p>
+</div>
+{% endblock %}

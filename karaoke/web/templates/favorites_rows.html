@@ -1,0 +1,36 @@
+{% if not rows %}
+<div class="card muted">{% if q %}{{ _("Никого не найдено по «{q}».", q=q) }}{% else %}{{ _("Любимых исполнителей пока нет — добавьте ниже или через ☆ в поиске.") }}{% endif %}</div>
+{% endif %}
+{% for r in rows %}
+<div class="fav-row">
+  <div class="fav-head">
+    <span class="chev">▶</span>
+    {% if r.fav.picture %}<img src="{{ r.fav.picture }}" alt="" loading="lazy">{% else %}<span style="width:44px;height:44px;border-radius:50%;background:var(--bg3);display:inline-block"></span>{% endif %}
+    <div>
+      <div class="name">{{ r.fav.name }}</div>
+      <div class="cnt">{% if r.songs %}{{ _("{n} {songs} в библиотеке", n=r.songs|length, songs=r.songs|length|plural('песня', 'песни', 'песен')) }}{% else %}{{ _("песен в библиотеке пока нет") }}{% endif %}</div>
+    </div>
+    <div class="actions">
+      {% if r.songs %}<a class="btn small primary" href="/play/{{ r.songs[0].id }}?seq={{ r.seq }}&label={{ r.fav.name|urlencode }}">▶ {{ _("Спеть все ({n})", n=r.songs|length) }}</a>{% endif %}
+      <a class="btn small" href="/add?q={{ r.fav.name|urlencode }}">🔎 {{ _("Найти песни") }}</a>
+      <button class="btn small danger" title="{{ _('Убрать из любимых') }}" hx-post="/favorites/{{ r.fav.deezer_id }}/delete" hx-swap="none">✕</button>
+    </div>
+  </div>
+  <div class="fav-body" hidden>
+    {% if r.songs %}
+    <ul class="plist">
+      {% for s in r.songs %}
+      <li>
+        <div class="cov" {% if s.has_cover %}style="background-image:url('/cover/{{ s.id }}')"{% endif %}></div>
+        <div class="txt"><div class="t">{{ s.title }}</div><div class="a">{% if s.duration %}{{ (s.duration // 60)|int }}:{{ '%02d' % (s.duration % 60) }} · {% endif %}{% if s.notes_source == 'usdb' %}{{ _("ноты USDB") }}{% elif s.notes_source == 'lyrics' %}{{ _("текст выровнен") }}{% elif s.notes_source in ('keep', 'scan') %}{{ _("готовые ноты") }}{% else %}{{ _("авто") }}{% endif %}</div></div>
+        <a class="btn small" href="/play/{{ s.id }}?seq={{ r.seq }}&label={{ r.fav.name|urlencode }}" title="{{ _('Петь с этой песни') }}">🎤</a>
+        <a class="btn small" href="/songs/{{ s.id }}" title="{{ _('Страница песни') }}">…</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="muted" style="font-size:.867rem;padding:6px 0">{{ _("Пока ни одной песни этого исполнителя.") }} <a href="/add?q={{ r.fav.name|urlencode }}">{{ _("Найти и добавить") }} →</a></div>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}

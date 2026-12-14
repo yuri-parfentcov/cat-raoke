@@ -1,0 +1,13 @@
+{% if r.error %}<span class="lc bad">{{ _("поиск текста не удался: {e}", e=r.error) }}</span>
+{% elif not r.found %}<span class="lc none">{{ _("✗ текст не найден") }}{% if r.down %} {{ _("(часть сайтов не ответила — попробуйте позже)") }}{% elif song.notes_source == 'auto' %} {{ _("— ноты снова будут по распознаванию") }}{% endif %}</span>
+{% else %}
+  {% set where = _('слышно в вокале') if r.heard else _('совпадает с нынешним текстом') %}
+  {% if verdict == 'good' %}<span class="lc good">{{ _("✓ текст подходит: {pct} слов {where}", pct=pct, where=where) }}</span>
+  {% elif verdict == 'mid' %}<span class="lc mid">{{ _("≈ подходит частично: {pct} слов {where}", pct=pct, where=where) }}</span>
+  {% elif verdict == 'bad' %}<span class="lc bad">{{ _("✗ похоже, текст другой песни: {where} лишь {pct} слов", pct=pct, where=where) }}{% if r.heard %} {{ _("— при пересборке он будет отброшен") }}{% endif %}</span>
+  {% else %}<span class="lc">{{ _("текст найден (сверить не с чем)") }}</span>{% endif %}
+  <span class="muted">· {{ r.source }}, {{ _('с таймингом') if r.synced else _('без тайминга') }}</span>
+  <details class="lc-text"><summary>{{ _("текст") }}</summary><pre>{{ r.lines[:16]|join('\n') }}{% if r.lines|length > 16 %}
+…{% endif %}</pre></details>
+{% endif %}
+{% if r.log %}<details class="lc-text"><summary>{{ _("как искал") }}</summary><pre>{{ r.log|join('\n') }}</pre></details>{% endif %}

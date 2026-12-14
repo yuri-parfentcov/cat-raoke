@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Библиотека") }} — Cat RaOke{% endblock %}
+{% block content %}
+{# Toolbar: 1) find / add; 2) how to show — order, view, the 🚩 filter, expand/collapse (artist view only).
+   The results summary (library_grid.html) comes under it and changes with the search. #}
+<form id="libctl" class="libbar" hx-get="/" hx-target="#grid" hx-push-url="true" onsubmit="return false"
+      hx-trigger="input changed delay:300ms from:#libq, search from:#libq, change" data-group="{{ 1 if group else 0 }}">
+  <div class="libtop">
+    <input id="libq" type="search" name="q" value="{{ q }}" placeholder="{{ _('Поиск: исполнитель или название') }}" autocomplete="off"
+           aria-label="{{ _('Поиск по библиотеке') }}">
+    <a class="btn primary" href="/add">+ {{ _("Добавить") }}</a>
+    <button class="btn" form="librescan" title="{{ _('Пересканировать папку: найти папки песен на диске, которых нет в базе') }}">⟳<span class="lbl"> {{ _("Пересканировать папку") }}</span></button>
+  </div>
+  <div class="libview">
+    <select name="sort" title="{{ _('Порядок песен') }}" aria-label="{{ _('Порядок песен') }}">
+      {% for k, label in sorts.items() %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <input type="hidden" name="group" id="libgroup" value="{{ 1 if group else 0 }}">
+    <span class="seg" role="group" aria-label="{{ _('Вид библиотеки') }}">
+      <button type="button" class="btn{% if not group %} on{% endif %}" data-v="0" aria-pressed="{{ 'false' if group else 'true' }}"
+              title="{{ _('Все песни плитками') }}" onclick="libView(this)">{{ _("Плитками") }}</button>
+      <button type="button" class="btn{% if group %} on{% endif %}" data-v="1" aria-pressed="{{ 'true' if group else 'false' }}"
+              title="{{ _('Песни, сгруппированные по исполнителям') }}" onclick="libView(this)">👤 {{ _("По исполнителям") }}</button>
+    </span>
+    <input type="hidden" name="flagged" id="libflagged" value="{{ 1 if only_flagged else 0 }}">
+    <button type="button" class="btn toggle flagtoggle{% if only_flagged %} on{% endif %}" aria-pressed="{{ 'true' if only_flagged else 'false' }}"
+            title="{{ _('Показать только песни, помеченные 🚩 на переделку') }}" onclick="libFlagged(this)">🚩 <span class="lbl">{{ _("На переделку") }} · </span><span id="flagcount">{{ flagged_total }}</span></button>
+    <span class="grp-all">
+      <button type="button" class="btn small" onclick="libGroups(true)" title="{{ _('Открыть все группы исполнителей') }}">{{ _("Развернуть все") }}</button>
+      <button type="button" class="btn small" onclick="libGroups(false)" title="{{ _('Закрыть все группы исполнителей') }}">{{ _("Свернуть все") }}</button>
+    </span>
+  </div>
+</form>
+<form id="librescan" method="post" action="/library/rescan" hidden></form>
+<script>
+  function libView(btn) {
+    var v = btn.getAttribute('data-v');
+    document.getElementById('libgroup').value = v;
+    document.getElementById('libctl').setAttribute('data-group', v);
+    btn.parentNode.querySelectorAll('.btn').forEach(function (b) {
+      var on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    });
+    htmx.trigger('#libctl', 'change');
+  }
+  function libFlagged(btn) {
+    var h = document.getElementById('libflagged'), on = h.value !== '1';
+    h.value = on ? '1' : '0'; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on);
+    htmx.trigger('#libctl', 'change');
+  }
+</script>
+{% if request.query_params.get('rescan') is not none %}<div class="note ok">{{ _("Добавлено из папки: {n}", n=request.query_params.get('rescan')) }}</div>{% endif %}
+<div id="grid">{% include "library_grid.html" %}</div>
+<script>
+  // The "By artist" view: groups start collapsed. The ones you open are kept while this tab is open (back from the player —
+  // still open; a new visit starts collapsed). A search / the 🚩 filter opens the found groups itself: not kept.
+  (function () {
+    var KEY = 'karaoke.libOpen';
+    function list() { return document.getElementById('artistList'); }
+    function found() { var l = list(); return !l || l.getAttribute('data-found') === '1'; }
+    function each(fn) { list().querySelectorAll('.artist-group').forEach(fn); }
+    function save() {
+      if (found()) return;
+      var keys = [];
+      each(function (d) { if (d.open) keys.push(d.getAttribute('data-key')); });
+      try { sessionStorage.setItem(KEY, JSON.stringify(keys)); } catch (e) {}
+    }
+    function restore() {
+      if (found()) return;
+      var open = [];
+      try { open = JSON.parse(sessionStorage.getItem(KEY)) || []; } catch (e) {}
+      each(function (d) { if (open.indexOf(d.getAttribute('data-key')) >= 0) d.open = true; });
+    }
+    window.libGroups = function (on) {
+      if (!list()) return;
+      each(function (d) { d.open = on; });
+      save();
+    };
+    // 'toggle' does not bubble: caught on the way down
+    document.addEventListener('toggle', function (e) {
+      if (e.target.classList && e.target.classList.contains('artist-group')) save();
+    }, true);
+    document.body.addEventListener('htmx:afterSwap', function (e) { if (e.detail.target.id === 'grid') restore(); });
+    restore();
+  })();
+</script>
+{% endblock %}

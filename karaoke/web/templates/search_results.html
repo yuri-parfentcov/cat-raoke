@@ -1,0 +1,68 @@
+{% macro row(t, num=None) %}
+<tr>
+  <td class="muted" style="width:2em">{{ num if num else '' }}</td>
+  <td style="width:44px">{% if t.cover %}<img src="{{ t.cover }}" width="40" height="40" style="border-radius:5px;display:block" loading="lazy" alt="">{% endif %}</td>
+  <td>
+    <b>{{ t.title }}</b>{% if not res.artist %} <span class="muted">— {{ t.artist }}</span>{% endif %}
+    <div class="muted" style="font-size:.8rem">{{ t.album }}{% if t.year %} · {{ t.year }}{% endif %}{% if t.duration %} · {{ (t.duration // 60) }}:{{ '%02d' % (t.duration % 60) }}{% endif %}</div>
+  </td>
+  <td style="white-space:nowrap">
+    {% if t.preview %}<button class="btn small" type="button" onclick="previewTrack('{{ t.preview }}', this)" title="{{ _('30 секунд') }}">▶</button>{% endif %}
+    {% if t.in_library %}<span class="badge ok">{{ _("в библиотеке") }}</span>
+    {% else %}
+      {% if t.usdb_id %}<span class="badge ok" title="{{ _('Готовые ноты на USDB') }}">USDB</span>{% endif %}
+      <form class="inline" method="post" action="/add/search" hx-post="/add/search" hx-swap="outerHTML">
+        <input type="hidden" name="artist" value="{{ t.artist }}"><input type="hidden" name="title" value="{{ t.title }}">
+        <input type="hidden" name="duration" value="{{ t.duration }}"><input type="hidden" name="cover" value="{{ t.cover_big }}">
+        <input type="hidden" name="usdb_id" value="{{ t.usdb_id or '' }}">
+        <button class="btn small primary">{{ _("Добавить") }}</button>
+      </form>
+    {% endif %}
+  </td>
+</tr>
+{% endmacro %}
+
+{% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+{% if res.artist %}
+<div style="display:flex;align-items:center;gap:14px;margin:6px 0 10px">
+  {% if res.artist.picture %}<img src="{{ res.artist.picture }}" width="64" height="64" style="border-radius:50%" alt="">{% endif %}
+  <div><div class="big">{{ res.artist.name }}</div><div class="muted">{{ _("{n} {songs}", n=res.total_tracks, songs=res.total_tracks|plural('песня', 'песни', 'песен')) }} · {{ _("{n} {releases}", n=res.albums|length, releases=res.albums|length|plural('релиз', 'релиза', 'релизов')) }}{% if usdb_count %} · {{ _("на USDB готовых нот: {n}", n=usdb_count) }}{% endif %}</div></div>
+  {% with deezer_id=res.artist.id, name=res.artist.name, picture=res.artist.picture, fans=res.artist.fans, is_fav=(res.artist.id in fav_ids) %}{% include "fav_button.html" %}{% endwith %}
+</div>
+{% if res.related %}
+<div class="muted" style="font-size:.867rem;margin:4px 0 4px">{{ _("Похожие исполнители") }}</div>
+<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px">
+  {% for a in res.related %}
+  <span style="display:inline-flex;align-items:center;flex:none;border:1px solid var(--line2);border-radius:8px;background:var(--bg3)">
+  <button type="button" class="btn small" style="border:0;background:transparent;display:flex;align-items:center;gap:6px;white-space:nowrap"
+          hx-get="/search?artist_id={{ a.id }}" hx-target="#catalog-results" hx-indicator="#cat-ind"
+          onclick="var q=document.querySelector('input[name=q][hx-get]'); if(q) q.value={{ a.name|tojson }};" title="{{ _('{n} слушателей', n=a.fans|num) }}">
+    {% if a.picture %}<img src="{{ a.picture }}" width="22" height="22" style="border-radius:50%" loading="lazy" alt="">{% endif %}{{ a.name }}
+  </button>
+  {% with deezer_id=a.id, name=a.name, picture=a.picture, fans=a.fans, is_fav=(a.id in fav_ids) %}{% include "fav_button.html" %}{% endwith %}
+  </span>
+  {% endfor %}
+</div>
+{% endif %}
+{% if res.top_tracks %}
+<h2 style="margin:10px 0 4px">{{ _("Популярные") }}</h2>
+<table>{% for t in res.top_tracks %}{{ row(t, loop.index) }}{% endfor %}</table>
+{% endif %}
+{% set kinds = {'album': _('Альбомы'), 'ep': 'EP', 'single': _('Синглы'), 'compilation': _('Сборники')} %}
+{% set ns = namespace(kind=None) %}
+{% for al in res.albums %}
+  {% if al.kind != ns.kind %}{% set ns.kind = al.kind %}<h2 style="margin:16px 0 4px">{{ kinds.get(al.kind, al.kind) }}</h2>{% endif %}
+  <details {% if al.kind == 'album' %}open{% endif %} style="margin:6px 0">
+    <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:4px 0">
+      {% if al.cover %}<img src="{{ al.cover }}" width="44" height="44" style="border-radius:6px" loading="lazy" alt="">{% endif %}
+      <span><b>{{ al.title }}</b> <span class="muted">{{ al.year }} · {{ _("{n} {songs}", n=al.tracks|length, songs=al.tracks|length|plural('песня', 'песни', 'песен')) }}</span></span>
+    </summary>
+    <table style="margin-left:8px">{% for t in al.tracks %}{{ row(t, loop.index) }}{% endfor %}</table>
+  </details>
+{% endfor %}
+{% endif %}
+{% if res.other_tracks %}
+<h2 style="margin:16px 0 4px">{% if res.artist %}{{ _("Другие совпадения") }}{% else %}{{ _("Песни") }}{% endif %}</h2>
+<table>{% for t in res.other_tracks %}{{ row(t) }}{% endfor %}</table>
+{% endif %}
+{% if not res.artist and not res.other_tracks and not error %}<p class="muted">{{ _("Ничего не найдено. Попробуйте латиницей/кириллицей или другое написание.") }}</p>{% endif %}

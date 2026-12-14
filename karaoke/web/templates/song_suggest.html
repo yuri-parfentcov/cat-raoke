@@ -1,0 +1,15 @@
+{% if error %}<p class="muted">{{ error }}</p>
+{% elif not cands %}<p class="muted">{% if q %}{{ _("В каталоге ничего не нашлось по «{q}».", q=q) }}{% else %}{{ _("В каталоге ничего не нашлось.") }}{% endif %} {{ _("Попробуйте по-другому: только название, исполнитель + название или строчку из песни.") }}</p>
+{% endif %}
+{% for m in cands %}
+<div class="sug">
+  <button type="button" class="btn small" data-pick data-artist="{{ m.artist }}" data-title="{{ m.title }}">{{ _("Выбрать") }}</button>
+  <div class="sug-main">
+    <div><b>{{ m.artist }}</b> — {{ m.title }}
+      {% if m.confident %}<span class="badge ok" title="{{ _('Исполнитель и название есть в названии видео, длина записи близкая') }}">{{ _("похоже, это она") }}</span>{% endif %}</div>
+    <div class="muted sug-meta">{% if m.full_title != m.title %}{{ m.full_title }} · {% endif %}{{ (m.duration // 60)|int }}:{{ '%02d' % (m.duration % 60) }}{% if m.delta is not none %}{% if m.delta <= 3 %} — {{ _("длина совпадает") }}{% elif m.duration > song.duration %} — {{ _("на {n} с длиннее", n=m.delta) }}{% else %} — {{ _("на {n} с короче", n=m.delta) }}{% endif %}{% endif %}</div>
+    <div class="lyr-check" hx-get="/songs/{{ song.id }}/lyrics-check" hx-vals='{{ {"artist": m.artist, "title": m.title}|tojson }}'
+         hx-trigger="load">{{ _("⏳ ищу текст и сверяю с вокалом…") }}</div>
+  </div>
+</div>
+{% endfor %}

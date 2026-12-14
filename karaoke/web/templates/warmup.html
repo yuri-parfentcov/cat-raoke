@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Распевка") }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('warmup.css') }}">{% endblock %}
+{% block content %}
+<div class="wu" id="wu" data-long="{{ 1 if days_since is none or days_since >= 7 else 0 }}">
+<h1>{{ _("Распевка") }}</h1>
+<p class="muted wu-info">
+  {% if last_sung %}{{ _h('Последний раз пели <span title="{when}">{ago}</span>', when=last_sung|when, ago=last_sung|ago) }}{% else %}{{ _("В браузерном плеере ещё не пели") }}{% endif %}
+  {% for s, h in latest.items() %}<span class="wu-last" data-singer="{{ s }}" hidden> · {% if s %}{{ _h('последняя распевка «{s}» <span title="{when}">{ago}</span>', s=s, when=h.started_at|when, ago=h.started_at|ago) }}{% else %}{{ _h('последняя распевка <span title="{when}">{ago}</span>', when=h.started_at|when, ago=h.started_at|ago) }}{% endif %}{% if h.accuracy is not none %} {{ _("(попадание {n}%)", n=h.accuracy|round|int) }}{% endif %}</span>{% endfor %}
+  {% if days_since is none or days_since >= 7 %} · <b>{{ _("давно не пели — лучше полная программа") }}</b>{% endif %}
+</p>
+
+<div class="note warn" id="wuInsecure" hidden>
+  <b>{{ _("Микрофон здесь недоступен.") }}</b> {{ _("Браузер даёт микрофон только по https или на самом компьютере.") }}
+  {{ _h('Если ты за компьютером, где работает караоке, открой <a id="wuLocal" href="http://localhost/warmup">http://localhost/warmup</a> — там микрофон заработает.') }}
+  {{ _h("На другом компьютере в Chrome: <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code> → вписать <code>{origin}</code> → Relaunch.", origin=request.url.scheme ~ "://" ~ request.url.netloc) }}
+  {{ _("Без микрофона распевка тоже идёт, только без оценки попадания.") }}
+  <br>{{ _("Проще всего — петь в телефон: кнопка «📱 Телефон как микрофон» ниже работает по любому адресу.") }}
+</div>
+
+<div class="card wu-stage" id="wuStage">
+  <div class="wu-head">
+    <div class="wu-title"><b id="wuTitle">{{ _("Свободный режим") }}</b> <span class="muted" id="wuStep"></span></div>
+    <div class="wu-who" id="wuWho" title="{{ _('Кто распевается — по нему сохраняются настройки и история') }}"></div>
+    <div class="wu-ctl" id="wuCtl" hidden>
+      <button class="btn small" id="bPause" type="button" title="{{ _('Пробел') }}">{{ _("⏸ Пауза") }}</button>
+      <button class="btn small" id="bAgain" type="button" title="{{ _('Повторить этот шаг (R)') }}">↻ {{ _("Ещё раз") }}</button>
+      <button class="btn small" id="bSkip" type="button" title="{{ _('К следующему упражнению (→)') }}">⏭ {{ _("Пропустить") }}</button>
+      <button class="btn small danger" id="bStop" type="button" title="{{ _('Закончить и показать итог (Esc)') }}">⏹ {{ _("Закончить") }}</button>
+    </div>
+  </div>
+  <div class="wu-how muted" id="wuHow"></div>
+  <div class="wu-body">
+    <div class="wu-canvas-wrap theme-dark">
+      <canvas id="wuCanvas"></canvas>
+      <div class="wu-text" id="wuText" hidden>
+        <div id="wuTextLine"></div>
+        <button class="btn small" id="bNext" type="button" title="Enter">{{ _("Следующая") }} ▶</button>
+      </div>
+    </div>
+    <div class="wu-tuner">
+      <div class="tn-note" id="tnNote">—</div>
+      <div class="tn-sub muted" id="tnSub">&nbsp;</div>
+      <div class="tn-bar"><span class="tn-zone" id="tnZone"></span><span class="tn-mid"></span><i id="tnNeedle" hidden></i></div>
+      <div class="tn-scale muted"><span>−50¢</span><span>{{ _("ниже · выше") }}</span><span>+50¢</span></div>
+      <div class="tn-target muted" id="tnTarget">&nbsp;</div>
+      <div class="wu-level" title="{{ _('Уровень микрофона') }}"><i id="micLevel"></i></div>
+    </div>
+  </div>
+  <div class="wu-res" id="wuRes">&nbsp;</div>
+</div>
+
+<div class="wu-setup" id="wuSetup">
+  <div class="card">
+    <h2>{{ _("Микрофон и голос") }}</h2>
+    <div class="row wu-src">
+      <div style="flex:0 0 auto"><button class="btn" id="bMic" type="button">🎤 {{ _("Включить микрофон") }}</button></div>
+      <div style="flex:0 0 auto"><button class="btn" id="bPhone" type="button" title="{{ _('Петь в телефон с приложением Cat RaOke') }}">📱 {{ _("Телефон как микрофон") }}</button></div>
+      <div><select id="micDev" hidden title="{{ _('Какой микрофон слушать') }}"></select></div>
+    </div>
+    <div class="wu-phones" id="phoneList" hidden></div>
+    <p class="muted small" id="micStatus">{{ _("Без микрофона упражнения тоже идут, но без оценки попадания. Вместо микрофона подойдёт телефон с приложением Cat RaOke.") }}</p>
+
+    <p class="small wu-for" id="wuFor"></p>
+    <label>{{ _("Голос — диапазон, в котором удобно петь") }}</label>
+    <div class="wu-presets" id="wuPresets"></div>
+    <div class="row">
+      <div><label>{{ _("Нижняя нота") }}</label><select id="rLow"></select></div>
+      <div><label>{{ _("Верхняя нота") }}</label><select id="rHigh"></select></div>
+      <div style="flex:0 0 auto">
+        <button class="btn" id="bHear" type="button" title="{{ _('Сыграть нижнюю и верхнюю ноты') }}">🔊</button>
+        <button class="btn" id="bMeasure" type="button" title="{{ _('Спеть самую низкую и самую высокую удобные ноты — диапазон определится по микрофону') }}">📏 {{ _("Измерить") }}</button>
+      </div>
+    </div>
+    <div class="wu-measure" id="wuMeasure" hidden>
+      <div id="measureMsg"></div>
+      <div class="tn-note" id="measureNow">—</div>
+      <button class="btn small" id="bMeasureCancel" type="button">{{ _("Отмена") }}</button>
+    </div>
+
+    <div class="row">
+      <div><label>{{ _("Как петь") }}</label><select id="cMode">
+        <option value="call">{{ _("Послушать → спеть (колонки)") }}</option>
+        <option value="together">{{ _("Петь вместе с эталоном (наушники)") }}</option>
+      </select></div>
+      <div><label>{{ _("Строгость") }}</label><select id="cTol">
+        <option value="60">{{ _("мягко — ±60 центов") }}</option>
+        <option value="40">{{ _("обычно — ±40 центов") }}</option>
+        <option value="25">{{ _("строго — ±25 центов") }}</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <div><label>{{ _("Темп") }}</label><select id="cTempo">
+        <option value="0.8">{{ _("медленно") }}</option><option value="1">{{ _("обычно") }}</option><option value="1.2">{{ _("быстрее") }}</option>
+      </select></div>
+      <div><label>{{ _("Громкость эталона") }}</label><input type="range" id="cVol" min="0" max="100"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>{{ _("Программа") }}</h2>
+    <div class="wu-progbtns">
+      <button class="btn small" type="button" data-prog="full">{{ _("Полная") }}</button>
+      <button class="btn small" type="button" data-prog="short">{{ _("Короткая") }}</button>
+      <span class="muted" id="progTime"></span>
+    </div>
+    <div class="wu-list" id="wuList"></div>
+    <button class="btn primary big" id="bStart" type="button">▶ {{ _("Начать распевку") }}</button>
+    <p class="muted small" id="startNote">{{ _("Если больно или сипит — остановись: распевка не должна напрягать.") }}</p>
+  </div>
+</div>
+
+<div class="card" id="wuSummary" hidden>
+  <h2 style="margin-top:0">{{ _("Итог распевки") }}</h2>
+  <div id="sumBody"></div>
+  <p class="muted small" id="sumSaved"></p>
+  {% if first_songs %}
+  <h3>{{ _("Теперь — знакомая песня") }}{% if first_songs[0].plays %} {{ _("(чаще всего пели)") }}{% endif %}</h3>
+  <div class="wu-songs">
+    {% for s in first_songs %}<a class="btn" href="/play/{{ s.id }}?back=/warmup">{{ s.artist }} — {{ s.title }}{% if s.plays %} <span class="muted">· 🎤 {{ s.plays }}</span>{% endif %}</a>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<h2>{{ _("История распевок") }} <span class="muted" id="histWho"></span></h2>
+<div class="wu-singers" id="histSingers" hidden></div>
+<table class="wu-hist">
+  <thead><tr><th>{{ _("Когда") }}</th><th>{{ _("Длилась") }}</th><th>{{ _("Попадание") }}</th><th>{{ _("В среднем") }}</th><th>{{ _("Выдох") }}</th><th>{{ _("Диапазон") }}</th></tr></thead>
+  <tbody id="wuHist">
+  {% for h in history %}
+    <tr data-singer="{{ h.singer }}">
+      <td title="{{ h.started_at|when }}">{{ h.started_at|ago }}</td>
+      <td>{{ _("{n} мин", n=((h.seconds or 0) / 60)|round(0, 'ceil')|int) }}</td>
+      <td>{% if h.accuracy is not none %}<b>{{ h.accuracy|round|int }}%</b>{% else %}<span class="muted">{{ _("без микрофона") }}</span>{% endif %}</td>
+      <td>{% if h.cents is not none %}{% if h.cents|abs < 10 %}{{ _("без сдвига") }}{% elif h.cents > 0 %}{{ _("выше на {n}¢", n=h.cents|round|int) }}{% else %}{{ _("ниже на {n}¢", n=(-h.cents)|round|int) }}{% endif %}{% endif %}</td>
+      <td>{% if h.breath %}{{ _("{n} с", n='%.1f'|format(h.breath)) }}{% endif %}</td>
+      <td>{{ h.range }}</td>
+    </tr>
+  {% endfor %}
+    <tr class="empty"><td colspan="6" class="muted">{{ _("Пока ни одной — начни первую.") }}</td></tr>
+  </tbody>
+</table>
+
+<h2>{{ _("Песни через телефон") }} <span class="muted" id="songHistWho"></span></h2>
+<table class="wu-hist">
+  <thead><tr><th>{{ _("Когда") }}</th><th>{{ _("Песня") }}</th><th>{{ _("Очки") }}</th><th>{{ _("Ноты") }}</th><th>{{ _("Рекорд") }}</th></tr></thead>
+  <tbody id="songHist">
+  {% for h in sung %}
+    <tr data-singer="{{ h.singer }}"{% if h.ver < score_tuned %} class="old"{% endif %}>
+      <td title="{{ h.started_at|when }}">{{ h.started_at|ago }}</td>
+      <td><a href="/songs/{{ h.song_id }}">{{ h.artist }} — {{ h.title }}</a>{% if not h.complete %} <span class="muted">· {{ _("не до конца") }}</span>{% endif %}</td>
+      <td><b>{{ h.score|num }}</b>{% if h.ver < score_tuned %}<span class="muted" title="{{ _('до настройки распознавания голоса — может быть завышено') }}">*</span>{% endif %}</td>
+      <td>{% if h.hit is not none %}{{ h.hit|round|int }}%{% endif %}</td>
+      <td>{% if not h.counts %}<span class="muted" title="{{ _('спета меньше половины песни — в рекорды не идёт') }}">{{ _("спето {n}%", n=((h.part or 0) * 100)|round|int) }}</span>{% elif h.score >= h.best %}🏆{% else %}{{ h.best|num }}{% endif %}</td>
+    </tr>
+  {% endfor %}
+    <tr class="empty"><td colspan="5" class="muted">{{ _("Пока ни одной песни через телефон-микрофон.") }}</td></tr>
+  </tbody>
+</table>
+<p class="muted small" id="songHistOld" hidden>{{ _("* — до настройки распознавания голоса: очки могут быть завышены.") }}</p>
+</div>
+<script type="application/json" id="wuData">{{ wu_data|tojson }}</script>
+<script src="/static/warmup.js"></script>
+{% endblock %}

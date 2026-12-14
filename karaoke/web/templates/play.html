@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="{{ lang() }}" data-stage>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ song.artist }} — {{ song.title }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('play.css') }}">
+</head>
+<body class="play" data-bg="{{ bg }}" data-ytid="{{ video_id }}" data-group="{{ 1 if song.notes_source == 'auto' else 0 }}" data-offset="{{ song.lyric_offset or 0 }}" data-song="{{ song.id }}" data-pl="{{ playlist.id if playlist else '' }}">
+<div class="bg" id="bg">
+  <div class="bg-layer" id="yt-wrap"><div id="yt"></div></div>
+  <div class="bg-layer bg-aurora" id="bg-aurora"></div>
+  <div class="bg-layer bg-blobs" id="bg-blobs"><i></i><i></i><i></i><i></i><i></i></div>
+  <canvas class="bg-layer" id="bg-stars"></canvas>
+  <canvas class="bg-layer" id="bg-cmus"></canvas>
+  <div class="shade"></div>
+</div>
+
+<div class="bar">
+  {% if playlist %}<a class="btn small" href="/playlists?pl={{ playlist.id }}">←</a>
+  {% else %}<a class="btn small" href="{{ back_url }}" title="{{ _('Назад') }}"
+     onclick="try { var r = new URL(document.referrer); if (r.origin === location.origin && !/^\/play\//.test(r.pathname)) { history.back(); return false; } } catch (e) {}">←</a>{% endif %}
+  <span class="title">{{ song.artist }} — {{ song.title }}</span>
+  <label>{{ _("Вокал") }} <input type="range" id="vocal" min="0" max="100" value="0"> <span id="vocalv">0%</span></label>
+  <label title="{{ _('Сдвиг слов, мс: вправо — раньше, влево — позже. Запоминается для этой песни.') }}">{{ _("Слова") }} <input type="range" id="offset" min="-1500" max="1500" step="50" value="{{ song.lyric_offset or 0 }}"> <span id="offsetv">{{ song.lyric_offset or 0 }}</span>
+    <button class="btn small" id="offset-apply" type="button" title="{{ _('Записать сдвиг в файл песни (#GAP) насовсем') }}">💾</button></label>
+  <label>{{ _("Фон") }} <select id="bgsel">
+    <option value="video" {% if not video_id %}disabled{% endif %}>{{ _("YouTube-ролик") }}</option>
+    <option value="aurora">{{ _("Сияние") }}</option>
+    <option value="blobs">{{ _("Пятна") }}</option>
+    <option value="stars">{{ _("Звёзды") }}</option>
+    <option value="cmus">{{ _("Цветомузыка") }}</option>
+    <option value="none">{{ _("Чёрный") }}</option>
+  </select></label>
+  <label><input type="checkbox" id="shownotes" checked> {{ _("ноты") }}</label>
+  <button class="btn small" id="phonebtn" type="button" title="{{ _('Подключить телефон как микрофон: линия голоса над нотами и очки') }}">📱</button>
+  <a class="btn small" href="/songs/{{ song.id }}" title="{{ _('Редактировать: переделать, удалить, прослушать дорожки') }}">✎</a>
+  <button class="btn small flagbtn{% if song.needs_redo %} on{% endif %}" id="flagbtn" type="button"
+          title="{% if song.needs_redo %}{{ _('Помечена на переделку — нажмите, чтобы снять') }}{% else %}{{ _('Пометить: нужно переделать') }}{% endif %}">🚩</button>
+  <input type="text" id="flagnote" class="flagnote" maxlength="200" value="{{ song.redo_note or '' }}"
+         placeholder="{{ _('что не так? Enter — сохранить') }}" {% if not song.needs_redo %}hidden{% endif %}>
+  <span class="look"><button class="btn small look-btn" type="button" title="{{ _('Размер текста и слов песни') }}" aria-expanded="false">Aa</button><div class="look-pop card" data-look="stage" hidden></div></span>
+  <button class="btn small" id="fs" type="button">⛶</button>
+</div>
+
+<div class="stage">
+  <canvas id="notes"></canvas>
+  <div class="players" id="players" hidden></div>
+  <div class="lyrics" id="lyrics"><div class="crawl" id="crawl"></div></div>
+</div>
+
+<div class="controls">
+  <button class="btn primary big" id="playbtn" type="button">▶</button>
+  <span class="time" id="time">0:00 / 0:00</span>
+  <input type="range" id="seek" min="0" max="1000" value="0">
+  {% if playlist or seq %}<span class="seqinfo" id="pl-pos"><b>{{ playlist.name if playlist else seq_label }}</b></span>
+  <span class="seqnav"><button class="btn" id="pl-prev" type="button" title="{{ _('Предыдущая песня') }}">⏮</button><button class="btn" id="pl-next" type="button" title="{{ _('Следующая песня') }}">⏭</button></span>{% endif %}
+</div>
+<div class="hint">{{ _("Пробел — пауза · ←/→ — ±5 с · K — вокал · F — весь экран") }}</div>
+
+<div class="overlay" id="join" hidden>
+  <div class="card">
+    <h2>📱 {{ _("Телефон как микрофон") }}</h2>
+    <img id="join-qr" width="240" height="240" alt="{{ _('QR-код') }}">
+    <p>{{ _h('Наведите камеру телефона на код или откройте<br><b id="join-url"></b>') }}</p>
+    <p class="muted">{{ _("Установите приложение и пойте в телефон: над нотами появится линия вашего голоса, в конце песни — очки. Телефон слушает музыку из колонок и по ней сам подстраивается под задержки. До 4 телефонов, в той же Wi-Fi сети.") }}</p>
+    <button class="btn" id="join-close" type="button">{{ _("Закрыть") }}</button>
+  </div>
+</div>
+<div class="overlay" id="results" hidden>
+  <div class="card">
+    <h2>{{ _("Итоги") }}</h2>
+    <div id="results-rows"></div>
+    <p class="next" id="results-next"></p>
+    <button class="btn" id="results-close" type="button">{{ _("Закрыть") }}</button>
+  </div>
+</div>
+<audio id="a_orig" preload="none" src="/media/{{ song.id }}/original" hidden></audio>
+<audio id="a_inst" preload="none" src="/media/{{ song.id }}/instrumental" hidden></audio>
+<script src="{{ asset('play.js') }}"></script>
+<script src="/static/hb.js" defer></script>
+</body>
+</html>

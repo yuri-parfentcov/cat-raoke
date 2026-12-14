@@ -1,0 +1,31 @@
+{%- macro mmss(sec) %}{{ (sec // 60)|int }}:{{ '%02d' % (sec % 60) }}{% endmacro -%}
+{%- macro views(n) %}{% if n >= 1000000 %}{{ _("{n} млн", n='%.1f'|format(n / 1000000)) }}{% elif n >= 1000 %}{{ _("{n} тыс.", n=(n // 1000)|int) }}{% else %}{{ n }}{% endif %}{% endmacro -%}
+<div class="src-q">
+  <input type="text" id="srcQ" name="q" value="{{ q }}" title="{{ _('Можно дописать: «студийная», «альбом», «remastered», «HQ»…') }}"
+         onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('srcQBtn').click(); }">
+  <button type="button" class="btn small" id="srcQBtn" hx-get="/songs/{{ song.id }}/sources" hx-include="#srcQ"
+          hx-target="#srcList" hx-indicator="#srcBusy">{{ _("Искать") }}</button>
+</div>
+{% if error %}<p class="badge err">{{ error }}</p>{% endif %}
+<p class="muted" style="font-size:.867rem;margin:4px 0 8px">
+  {{ _("Выберите запись и нажмите «Поставить в очередь». ▶ — послушать здесь, ↗ — открыть на YouTube.") }}
+  {% if want %}{{ _h("По каталогу альбомная версия длится <b>{len}</b> — запись с такой длиной, скорее всего, студийная.", len=mmss(want)) }}{% endif %}
+  {% if song.duration %}{{ _("Сейчас в песне запись длиной {len}.", len=mmss(song.duration)) }}{% endif %}
+</p>
+<div class="src-list">
+{% for c in cands %}
+  {% set cur = c.id == song.yt_id %}
+  <label class="src-c{% if cur %} cur{% endif %}{% if c.score < 0 or c.bad %} weak{% endif %}">
+    <input type="radio" name="source" value="yt:{{ c.id }}"{% if cur %} disabled{% endif %}>
+    <img src="https://i.ytimg.com/vi/{{ c.id }}/mqdefault.jpg" loading="lazy" alt="">
+    <span class="t"><b title="{{ c.title }}">{{ c.title }}</b>
+      <small>{{ c.uploader }}{% if c.duration %} · {{ mmss(c.duration) }}{% if want and (c.duration - want)|abs <= 8 %} <span class="badge ok">{{ _("как альбомная") }}</span>{% endif %}{% endif %}{% if c.views %} · {{ _("{n} просм.", n=views(c.views)) }}{% endif %}
+        {% if c.topic %} <span class="badge ok">{{ _("YouTube Music — от лейбла") }}</span>{% endif %}
+        {% if cur %} <span class="badge">{{ _("сейчас эта") }}</span>{% elif c.bad %} <span class="badge warn">⚠ {{ c.bad|join(', ') }}</span>{% elif c.score < 0 %} <span class="badge warn">{{ _("⚠ похоже, не та песня или другая длина") }}</span>{% endif %}</small></span>
+    <button type="button" class="btn small" data-preview="{{ c.id }}" title="{{ _('Послушать здесь') }}">▶</button>
+    <a class="btn small" href="https://www.youtube.com/watch?v={{ c.id }}" target="_blank" rel="noopener" title="{{ _('Открыть на YouTube') }}">↗</a>
+  </label>
+{% else %}
+  {% if not error %}<p class="muted">{{ _("Ничего не нашлось — измените запрос.") }}</p>{% endif %}
+{% endfor %}
+</div>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{ lang() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Cat RaOke{% endblock %}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<script src="/static/htmx.min.js"></script>
+<script src="/static/hb.js" defer></script>
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" title="Cat RaOke — {{ _('библиотека') }}"><img src="{{ asset('brand/icon-128.png') }}" alt=""><span class="b1">Cat</span> <span class="b2">RaOke</span></a>
+  <nav>
+    <a href="/" class="{{ 'active' if request.url.path == '/' }}">{{ _("Библиотека") }}</a>
+    <a href="/add" class="{{ 'active' if request.url.path.startswith('/add') }}">{{ _("Добавить") }}</a>
+    <a href="/favorites" class="{{ 'active' if request.url.path.startswith('/favorites') }}">{{ _("Любимые исполнители") }}</a>
+    <a href="/playlists" class="{{ 'active' if request.url.path.startswith('/playlists') }}">{{ _("Плейлисты") }}</a>
+    <a href="/warmup" class="{{ 'active' if request.url.path.startswith('/warmup') }}">{{ _("Распевка") }}</a>
+    <a href="/jobs" class="{{ 'active' if request.url.path.startswith('/jobs') }}">{{ _("Задачи") }}<span id="nav-jobs">{% if active_jobs %}<span class="badge acc">{{ active_jobs }}</span>{% endif %}</span></a>
+    <a href="/queue" class="{{ 'active' if request.url.path.startswith('/queue') }}">{{ _("Очередь") }}{% if queue_count %}<span class="badge acc">{{ queue_count }}</span>{% endif %}</a>
+    <a href="/settings" class="{{ 'active' if request.url.path.startswith('/settings') }}">{{ _("Настройки") }}</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="muted guests" style="font-size:.867rem">{{ _("Гости:") }} {% for g in guest_links %}<a href="{{ g.url }}" title="{{ _('по имени') if g.kind == 'name' else _('по IP-адресу') }}">{{ g.text }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</span>
+  <span class="look"><button class="btn small look-btn" type="button" title="{{ _('Вид: светлая или тёмная тема, размер текста') }}" aria-expanded="false">Aa</button><div class="look-pop card" data-look hidden></div></span>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<script>
+  // playlist popovers ("+" on a song): close when clicking elsewhere
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('.plm') || e.target.closest('.plm-btn')) return;
+    document.querySelectorAll('.plm').forEach(function (m) { m.innerHTML = ''; m.hidden = true; });
+  });
+</script>
+</body>
+</html>

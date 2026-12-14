@@ -1,0 +1,27 @@
+<div class="tile">
+  {% include "flag_button.html" %}
+  <button class="btn small plm-btn tile-btn r" type="button" title="{{ _('В плейлист') }}"
+          hx-get="/playlists/menu/{{ s.id }}" hx-target="#plm-{{ s.id }}" hx-swap="innerHTML"
+          onclick="var m=document.getElementById('plm-{{ s.id }}'); m.hidden=false;">＋</button>
+  <div class="plm" id="plm-{{ s.id }}" hidden></div>
+  <a class="btn small tile-btn l" href="/songs/{{ s.id }}" title="{{ _('Редактировать: переделать, удалить, текст, прослушать дорожки') }}">✎</a>
+  <a class="tile-link" href="/play/{{ s.id }}" title="{{ _('Петь: {t}', t=s.artist ~ ' — ' ~ s.title) }}">
+    <div class="cov" {% if s.has_cover %}style="background-image:url('/cover/{{ s.id }}')"{% endif %}>{% if not s.has_cover %}♪{% endif %}<span class="playov">▶</span></div>
+    <div class="meta">
+      <div class="t" title="{{ s.title }}">{{ s.title }}</div>
+      <div class="a" title="{{ s.artist }}">{{ s.artist }}</div>
+      <div class="tags">
+        {% if s.notes_source == 'usdb' %}<span class="badge ok" title="{{ _('Ноты из USDB') }}">USDB</span>{% elif s.notes_source in ('keep', 'scan') %}<span class="badge ok" title="{{ _('Готовые ноты из папки') }}">{{ _("готовые") }}</span>{% elif s.notes_source == 'lyrics' %}<span class="badge acc" title="{{ _('Известный текст выровнен по вокалу') }}">{{ _("текст") }}</span>{% else %}<span class="badge warn" title="{{ _('Слова распознаны Whisper') }}">{{ _("авто") }}</span>{% endif %}
+        {% if s.duration %}<span class="badge">{{ (s.duration // 60)|int }}:{{ '%02d' % (s.duration % 60) }}</span>{% endif %}
+        {% if s.needs_redo and s.redo_note %}<div class="redo-note" title="{{ s.redo_note }}">🚩 {{ s.redo_note }}</div>{% endif %}
+      </div>
+      {% if sort in ('new', 'old') %}
+      <div class="stat" title="{{ _('Добавлена {when}', when=s.created_at|when) }}"><span>{{ _("добавлена {ago}", ago=s.created_at|ago) }}</span>{% if s.plays %} · <span>🎤 <b>{{ s.plays }}</b></span>{% endif %}</div>
+      {% elif s.plays %}
+      <div class="stat" title="{{ _('Запусков: {n}, до конца: {done} · последний раз {when}', n=s.plays, done=s.plays_done, when=s.last_played|when) }}"><span>🎤 <b>{{ s.plays }}</b></span> · <span>{{ s.last_played|ago }}</span></div>
+      {% else %}
+      <div class="stat">{{ _("ещё не пели") }}</div>
+      {% endif %}
+    </div>
+  </a>
+</div>

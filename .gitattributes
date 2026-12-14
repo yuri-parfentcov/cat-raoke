@@ -1,0 +1,7 @@
+# text is stored with LF; each OS checks it out its own way, except scripts that need one style everywhere
+* text=auto
+android/gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

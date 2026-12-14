@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="{{ lang() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat RaOke — {{ _("выбери песню") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<script src="/static/htmx.min.js"></script>
+<script src="/static/hb.js" defer></script>
+</head>
+<body class="party">
+<main>
+  <img class="brand-logo" src="{{ asset('brand/logo-640.png') }}" alt="Cat RaOke">
+  <div class="party-head">
+    <h1>{{ _("Выбери песню") }}</h1>
+    <span class="look"><button class="btn small look-btn" type="button" title="{{ _('Вид: тема и размер текста') }}" aria-expanded="false">Aa</button><div class="look-pop card" data-look hidden></div></span>
+  </div>
+  <label style="margin-top:0">{{ _("Твоё имя") }}</label>
+  <input type="text" id="singer" placeholder="{{ _('Как тебя объявить?') }}" autocomplete="off"
+         oninput="try{localStorage.setItem('singer',this.value)}catch(e){}">
+  <div id="queue-box" hx-get="/party/queue" hx-trigger="every 5s" hx-swap="innerHTML">{% include "party_queue.html" %}</div>
+  <input type="search" name="q" placeholder="{{ _('Поиск по исполнителю или названию') }}" style="margin-top:12px"
+         hx-get="/party" hx-trigger="input changed delay:300ms, search" hx-target="#list">
+  <div id="list">{% include "party_list.html" %}</div>
+</main>
+<audio id="preview" preload="none"></audio>
+<script>
+  var previewBtn = null;
+  function preview(id, btn) {
+    var a = document.getElementById('preview');
+    if (previewBtn === btn && !a.paused) { a.pause(); btn.textContent = '▶'; previewBtn = null; return; }
+    if (previewBtn) previewBtn.textContent = '▶';
+    a.src = '/media/' + id + '/original'; a.currentTime = 0; a.play(); btn.textContent = '■'; previewBtn = btn;
+    a.onended = function () { btn.textContent = '▶'; previewBtn = null; };
+    clearTimeout(a._t); a._t = setTimeout(function () { if (previewBtn === btn) { a.pause(); btn.textContent = '▶'; previewBtn = null; } }, 30000);
+  }
+  try { var s = localStorage.getItem('singer'); if (s) document.getElementById('singer').value = s; } catch (e) {}
+  document.body.addEventListener('htmx:configRequest', function (evt) {
+    evt.detail.parameters['singer'] = document.getElementById('singer').value;
+  });
+</script>
+</body>
+</html>

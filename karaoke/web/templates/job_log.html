@@ -1,0 +1,27 @@
+{% set CLS = {"queued": "", "running": "acc", "done": "ok", "failed": "err", "cancelled": ""} %}
+<p>
+  <span class="badge {{ CLS.get(job.status, '') }}">{{ STATUS_LABELS.get(job.status, job.status) }}</span>
+  {% if job.status == "running" %}<span class="muted">{{ STEP_LABELS.get(job.step, job.step) }} · {{ job.percent }}% · {{ job.elapsed }}</span>{% if job.detail %}<div class="muted" style="font-size:.867rem">{{ job.detail }}</div>{% endif %}{% elif job.elapsed %}<span class="muted">{{ job.elapsed }}</span>{% endif %}
+  {% if job.song_id %}<a href="/songs/{{ job.song_id }}">{{ _("открыть песню") }}</a>{% endif %}
+  {% if job.status == "running" %}<form class="inline" method="post" action="/jobs/{{ job.id }}/cancel"><button class="btn small">{{ _("Отменить") }}</button></form>{% endif %}
+  {% if job.status in ("failed", "cancelled", "done") %}<form class="inline" method="post" action="/jobs/{{ job.id }}/retry"><button class="btn small">{{ _("Запустить заново") }}</button></form>{% endif %}
+</p>
+{% if job.status in ("failed", "cancelled", "queued") %}
+<form class="inline" method="post" action="/jobs/{{ job.id }}/language" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+  <span class="muted" style="font-size:.867rem">{{ _("Язык для автонот:") }}</span>
+  <select name="language" style="width:auto">
+    {% for code, name in [("", _("авто")), ("ru", _("русский")), ("en", _("английский")), ("es", _("испанский")), ("de", _("немецкий")), ("fr", _("французский")), ("it", _("итальянский")), ("pt", _("португальский")), ("uk", _("украинский")), ("pl", _("польский")), ("ja", _("японский")), ("ko", _("корейский"))] %}
+    <option value="{{ code }}" {% if job.language == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <button class="btn small">{{ _("Сохранить") }}</button>
+</form>
+<form class="inline" method="post" action="/jobs/{{ job.id }}/language" style="display:block;margin-bottom:8px">
+  <input type="hidden" name="language" value="{{ job.language }}">
+  <label>{{ _("Текст песни для выравнивания (пусто = LRCLIB, иначе распознавание)") }}</label>
+  <textarea name="lyrics" style="min-height:70px">{{ job.lyrics }}</textarea>
+  <button class="btn small">{{ _("Сохранить текст") }}</button>
+</form>
+{% endif %}
+{% if job.error %}<div class="note warn">{{ job.error }}</div>{% endif %}
+<pre class="log" id="logpre">{{ job.log }}</pre>
+<script>(function(){var p=document.getElementById('logpre'); if(p){p.scrollTop=p.scrollHeight;}})();</script>

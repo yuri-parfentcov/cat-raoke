@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's text in English, the default for any phone language without its own values-<code>/strings.xml
+     (Russian: values-ru). The karaoke server's messages come in the phone's language too: the app sends it as
+     Accept-Language (karaoke/i18n). -->
+<resources>
+    <string name="app_name">Cat RaOke</string>
+    <string name="tagline">Your phone as a microphone</string>
+    <string name="name_label">Your name — it will appear on the screen</string>
+    <string name="name_hint">For example, Anna</string>
+    <string name="server_label">Karaoke address</string>
+    <string name="server_hint">karaoke.d or 192.168.1.36</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="not_connected">Not connected</string>
+    <string name="connecting">Connecting…</string>
+    <string name="help">Hold the phone at your mouth like a microphone. The screen can be turned off — the microphone keeps working.\n\nYour voice does not go to the speakers: the phone only listens. The karaoke screen shows a line of your voice over the notes, and your points at the end of the song.</string>
+    <string name="enter_address">Enter the karaoke address — it is shown on the karaoke screen under the QR code</string>
+    <string name="need_mic">You can\'t sing without access to the microphone. Allow it in the app settings.</string>
+    <string name="need_local_network">Without access to devices on the home network the phone can\'t reach the karaoke. Allow it in the app settings (Permissions → Nearby devices).</string>
+    <string name="you_are_mic">You are microphone %1$d</string>
+    <string name="warmup_listening">The warm-up is listening to this phone — sing, your note shows on the screen.</string>
+    <string name="waiting_song">Waiting for a song on the karaoke screen.</string>
+    <string name="song">Song</string>
+    <string name="not_hearing">The phone can\'t hear the music from the speakers yet: the line of your voice appears once it does. Turn the music up if this takes long.</string>
+    <string name="hearing">The music is heard — sing!</string>
+    <string name="open_page">Open the karaoke page on the phone (the QR code on the screen, the 📱 button) and tap “Connect” — or enter the address above.</string>
+    <string name="mic_failed">Couldn\'t turn on the microphone (another app is using it, or there is no permission)</string>
+    <string name="mic_stopped">The microphone stopped working</string>
+    <string name="no_address">No karaoke address</string>
+    <string name="lost">No connection to the karaoke (%1$s): %2$s. Reconnecting…</string>
+    <string name="why_permission">Android doesn\'t let the app into the home network — allow “Nearby devices” in the app settings</string>
+    <string name="why_unknown_host">the phone doesn\'t know this address — enter the IP from the karaoke screen (digits, e.g. 192.168.1.36)</string>
+    <string name="why_no_route">no route to the computer — is the phone on the same Wi-Fi network?</string>
+    <string name="why_timeout">the computer doesn\'t answer</string>
+    <string name="why_refused">the computer refuses the connection (%1$s)</string>
+    <string name="channel">Karaoke microphone</string>
+    <string name="note_connected">You are microphone %1$d. Sing!</string>
+    <string name="note_connecting">Connecting to the karaoke…</string>
+    <string name="stop">Disconnect</string>
+</resources>

@@ -1,0 +1,16 @@
+{% if not songs %}<p class="muted">{{ _("Ничего не найдено.") }}</p>{% else %}
+<ul class="plist">
+{% for s in songs %}
+  <li>
+    <div class="cov" {% if s.has_cover %}style="background-image:url('/cover/{{ s.id }}')"{% endif %}></div>
+    <div class="txt"><div class="t">{{ s.title }}</div><div class="a">{{ s.artist }}</div></div>
+    <button class="btn small" type="button" onclick="preview({{ s.id }}, this)" title="{{ _('Послушать 30 секунд') }}">▶</button>
+    <a class="btn small" href="/play/{{ s.id }}" title="{{ _('Слова и ноты на этом экране') }}">🎤</a>
+    <form hx-post="/party/queue" hx-target="#queue-box" hx-swap="innerHTML">
+      <input type="hidden" name="song_id" value="{{ s.id }}">
+      <button class="btn primary small">{{ _("Спеть") }}</button>
+    </form>
+  </li>
+{% endfor %}
+</ul>
+{% endif %}

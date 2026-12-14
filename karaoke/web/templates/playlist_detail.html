@@ -1,0 +1,41 @@
+{% if not current %}
+<div class="muted">{{ _("Создайте плейлист слева, затем добавляйте песни — здесь через поиск или кнопкой «+» на плитке в библиотеке.") }}</div>
+{% else %}
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+  <form hx-post="/playlists/{{ current.id }}/rename" hx-target="#pl-detail" hx-swap="innerHTML" hx-trigger="change" style="margin:0">
+    <input class="pl-name" type="text" name="name" value="{{ current.name }}" title="{{ _('Переименовать: измените и нажмите Enter') }}">
+  </form>
+  <span class="muted">{{ items|length }} {{ items|length|plural('песня', 'песни', 'песен') }}</span>
+  <span class="spacer" style="flex:1"></span>
+  {% if items %}<a class="btn primary" href="/playlists/{{ current.id }}/play">▶ {{ _("Петь плейлист") }}</a>{% endif %}
+  <form hx-post="/playlists/{{ current.id }}/delete" hx-target="#pl-detail" hx-swap="innerHTML" hx-confirm="{{ _('Удалить плейлист «{name}»? Песни из библиотеки не удаляются.', name=current.name) }}" style="margin:0">
+    <button class="btn small danger">{{ _("Удалить плейлист") }}</button>
+  </form>
+</div>
+
+{% if items %}
+<ul class="pl-rows" data-pl="{{ current.id }}">
+  {% for s in items %}
+  <li draggable="true" data-song="{{ s.id }}">
+    <span class="grip" title="{{ _('Перетащите, чтобы изменить порядок') }}">⋮⋮</span>
+    <span class="num muted" style="width:1.6em;text-align:right">{{ loop.index }}</span>
+    <div class="cov" {% if s.has_cover %}style="background-image:url('/cover/{{ s.id }}')"{% endif %}></div>
+    <div class="txt"><div class="t">{{ s.title }}</div><div class="a">{{ s.artist }}{% if s.duration %} · {{ (s.duration // 60)|int }}:{{ '%02d' % (s.duration % 60) }}{% endif %}</div></div>
+    <a class="btn small" href="/play/{{ s.id }}?pl={{ current.id }}" title="{{ _('Петь с этой песни') }}">🎤</a>
+    <form hx-post="/playlists/{{ current.id }}/items/{{ s.id }}/delete" hx-target="#pl-detail" hx-swap="innerHTML" style="margin:0">
+      <button class="btn small danger" title="{{ _('Убрать из плейлиста') }}">✕</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="muted" style="padding:10px 0">{{ _("Плейлист пуст.") }}</div>
+{% endif %}
+
+<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+  <label style="margin-top:0">{{ _("Добавить из библиотеки") }}</label>
+  <input type="search" name="q" placeholder="{{ _('Исполнитель или название') }}" autocomplete="off"
+         hx-get="/playlists/{{ current.id }}/search" hx-trigger="input changed delay:250ms, search, focus" hx-target="#pl-add-results">
+  <div id="pl-add-results"></div>
+</div>
+{% endif %}

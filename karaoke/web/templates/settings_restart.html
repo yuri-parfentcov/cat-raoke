@@ -1,0 +1,20 @@
+{# /settings/restart: the tray restarts the server; wait for it on the new port (same host name) and go there #}
+<div class="note" id="restart-box"><span class="load-ind"><span class="spinner"></span><span id="restart-msg">{{ _("Перезапускаю сервер — страница откроется на порту {port}…", port=port) }}</span></span></div>
+<script>
+(function () {
+  var port = {{ port|int }};
+  var base = location.protocol + '//' + location.hostname + (port === 80 ? '' : ':' + port);
+  var t0 = Date.now();
+  function poll() {
+    // another port is another origin: no-cors — the answer is unreadable, but it comes only once the server is up
+    fetch(base + '/health', {mode: 'no-cors', cache: 'no-store'}).then(function () {
+      location.href = base + '/settings?restarted=1';
+    }).catch(function () {
+      if (Date.now() - t0 < 90000) { setTimeout(poll, 1000); return; }
+      document.getElementById('restart-msg').textContent =
+        _('Сервер не ответил за полторы минуты — посмотрите окно приложения у часов.');
+    });
+  }
+  setTimeout(poll, 2500);
+})();
+</script>

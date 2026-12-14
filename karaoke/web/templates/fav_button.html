@@ -1,0 +1,5 @@
+<form class="inline" hx-swap="outerHTML" {% if is_fav %}hx-post="/favorites/{{ deezer_id }}/delete"{% else %}hx-post="/favorites"{% endif %}>
+  <input type="hidden" name="deezer_id" value="{{ deezer_id }}"><input type="hidden" name="name" value="{{ name }}">
+  <input type="hidden" name="picture" value="{{ picture }}"><input type="hidden" name="fans" value="{{ fans }}">
+  <button class="btn small {% if is_fav %}primary{% endif %}" title="{% if is_fav %}{{ _('Убрать из любимых') }}{% else %}{{ _('В любимые исполнители') }}{% endif %}">{% if is_fav %}★{% else %}☆{% endif %}</button>
+</form>

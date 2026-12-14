@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Настройки") }} — Cat RaOke{% endblock %}
+{% block content %}
+<h1>{{ _("Настройки") }}</h1>
+{% if saved %}<div class="note ok">{{ _("Сохранено. Новые задачи будут использовать эти настройки.") }}</div>{% endif %}
+{% if err %}<div class="note warn">{{ _("Не сохранено: {err}", err=err) }}</div>{% endif %}
+{% if restarted %}<div class="note ok">{{ _("Сервер перезапущен, порт {port}.", port=running_port) }}</div>{% endif %}
+<div class="row" style="align-items:stretch">
+  <div class="card" style="flex:1">
+    {{ _h("<b>Управление сервером:</b> значок с котом у часов") }}
+    <div class="muted" style="font-size:.867rem">{{ _("Запуск и остановка сервера, кто подключён — в его окне: клик по значку или ярлык «Cat RaOke» на рабочем столе компьютера-сервера.") }}</div>
+  </div>
+  <div class="card" style="flex:1">
+    <b>{{ _("UltraSinger (автоноты):") }}</b> {% if ultrasinger_ok %}<span class="badge ok">{{ _("найден") }}</span>{% else %}<span class="badge err">{{ _("не найден") }}</span>{% endif %}
+    <div class="muted" style="font-size:.867rem">{{ settings.ultrasinger_dir }}</div>
+  </div>
+</div>
+<div class="card">
+  <h2 style="margin-top:0">{{ _("Оформление") }}</h2>
+  <div data-look></div>
+</div>
+<form method="post" action="/settings">
+  <div class="card">
+    <h2 style="margin-top:0">{{ _("Язык интерфейса по умолчанию") }}</h2>
+    <label>{{ _("Для всех устройств и приложения в трее") }}</label>
+    <select name="ui_language">
+      <option value="auto">{{ _("Как в браузере устройства") }}</option>
+      {% for code, name in langs() %}<option value="{{ code }}" {% if code == settings.ui.language %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <div class="muted" style="font-size:.867rem">{{ _("Язык меню и кнопок на всех устройствах, где в «Язык · Language» стоит «Авто», и в приложении в трее. Телефон или браузер с выбранным там языком остаётся на своём. При «Как в браузере устройства» каждое устройство берёт язык своего браузера, а приложение в трее — язык Windows.") }}</div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">USDB (usdb.animux.de)</h2>
+    <p class="muted" style="font-size:.867rem">{{ _h('Бесплатный аккаунт нужен для скачивания нот: <a href="https://usdb.animux.de/index.php?link=register" target="_blank">регистрация</a>.') }}</p>
+    <div class="row">
+      <div><label>{{ _("Логин") }}</label><input type="text" name="usdb_user" value="{{ settings.usdb.user }}"></div>
+      <div><label>{{ _("Пароль") }} {% if settings.usdb.password %}<span class="muted">{{ _("(сохранён; введите, чтобы заменить)") }}</span>{% endif %}</label><input type="password" name="usdb_password" value=""></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">{{ _("Обработка") }}</h2>
+    <label>{{ _("Модель разделения вокала") }}</label>
+    <select name="separation_model">
+      {% for m, desc in models %}<option value="{{ m }}" {% if m == settings.pipeline.separation_model %}selected{% endif %}>{{ desc }}</option>{% endfor %}
+    </select>
+    <div class="row">
+      <div><label>{{ _("Whisper (распознавание слов для автонот)") }}</label>
+        <select name="whisper_model">{% for w in whisper_models %}<option value="{{ w }}" {% if w == settings.pipeline.whisper_model %}selected{% endif %}>{{ w }}</option>{% endfor %}</select>
+        <div class="muted" style="font-size:.8rem">{{ _("На CPU: tiny/base — быстро и грубо, small — баланс (по умолчанию), medium — точнее и дольше, large-v3 — очень медленно.") }}</div>
+      </div>
+      <div><label>{{ _("Язык песен для автонот (Whisper)") }}</label><input type="text" name="language" value="{{ settings.pipeline.language }}" placeholder="{{ _('пусто — определять для каждой песни') }}">
+        <div class="muted" style="font-size:.8rem">{{ _("Не меняет язык интерфейса. На каком языке поют в песнях — нужно Whisper, когда ноты делаются автоматически (их нет на USDB). Код языка: ru, en, es… Пусто — язык определяется для каждой песни отдельно; так лучше, если песни на разных языках. Язык одной песни можно задать при добавлении или в «Переделать».") }}</div>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>{{ _("Минус: подмешать вокал-подсказку, дБ (off = чистый минус)") }}</label><input type="text" name="guide_vocal_db" value="{{ settings.pipeline.guide_vocal_db }}" placeholder="{{ _('off или -15') }}"></div>
+      <div><label>{{ _("Битрейт mp3") }}</label><input type="text" name="audio_bitrate" value="{{ settings.pipeline.audio_bitrate }}"></div>
+      <div><label>{{ _("Нормализация громкости, LUFS (off = как есть)") }}</label><input type="text" name="normalize_lufs" value="{{ settings.pipeline.get('normalize_lufs', '-14') }}" placeholder="{{ _('-14 или off') }}"></div>
+    </div>
+    <label><input type="checkbox" name="prefer_usdb" {% if settings.pipeline.prefer_usdb %}checked{% endif %}> {{ _("Для своих файлов и ссылок искать ноты в USDB (по умолчанию для формы «Добавить»)") }}</label>
+    <label><input type="checkbox" name="use_lrclib" {% if settings.pipeline.get('use_lrclib', True) %}checked{% endif %}> {{ _("Для автонот искать текст песни онлайн (LRCLIB, NetEase, lyricshare.net) и выравнивать его по вокалу (точнее, чем распознавание)") }}</label>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">{{ _("Караоке в браузере") }}</h2>
+    <label>{{ _("Фон по умолчанию") }}</label>
+    <select name="player_background">
+      {% for code, name in backgrounds %}<option value="{{ code }}" {% if code == settings.player.background %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <div class="muted" style="font-size:.867rem">{{ _("В самом плеере фон можно переключить; выбор там запоминается для конкретного устройства. YouTube-фон требует интернета; для песен из файлов клип ищется на YouTube при первом открытии.") }}</div>
+  </div>
+  <div class="card" id="server-card">
+    <h2 style="margin-top:0">{{ _("Адрес сервера") }}</h2>
+    <div class="row">
+      <div style="flex:2"><label>{{ _("Имя в домашней сети (необязательно)") }}</label><input type="text" name="public_url" value="{{ settings.server.public_url|replace('http://', '') }}" placeholder="karaoke.d" autocomplete="off" spellcheck="false"></div>
+      <div style="flex:1"><label>{{ _("Порт") }}</label><input type="number" name="port" min="1" max="65535" value="{{ settings.server.port }}"></div>
+    </div>
+    <div class="muted" style="font-size:.867rem">{{ _("Имя — запись в роутере (DNS), которая ведёт на этот компьютер, например karaoke.d. Оно не заменяет IP-адрес: сервер принимает подключения на всех адресах компьютера, и по IP караоке открывается всегда. Порт 80 — адрес без «:порта»; новый порт заработает после перезапуска сервера.") }}</div>
+    <div id="addr-status" hx-get="/settings/addresses" hx-trigger="load" hx-swap="innerHTML"><div class="load-ind"><span class="spinner"></span>{{ _("Проверяю адреса…") }}</div></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">{{ _("Пути") }}</h2>
+    <div class="row">
+      <div><label>{{ _("Папка песен (библиотека)") }}</label><input type="text" name="path_songs" value="{{ settings.raw.paths.songs }}">
+        <div class="muted" style="font-size:.8rem">{{ _("Сейчас: {path}", path=settings.songs_dir) }}</div>
+        <div class="muted" style="font-size:.8rem">{{ _("Здесь хранятся готовые песни: у каждой своя папка «Исполнитель - Название» с нотами (.txt, формат UltraStar), песней, минусом, вокалом и обложкой. Папки песен, положенные сюда вручную (например, скачанные с USDB), появятся в библиотеке после кнопки «Пересканировать папку» на странице «Библиотека». Если сменить путь, уже добавленные песни остаются там, где лежат, а новые сохраняются в новую папку.") }}</div>
+      </div>
+      <div><label>{{ _("Папка для автодобавления (inbox)") }}</label><input type="text" name="path_inbox" value="{{ settings.raw.paths.inbox }}">
+        <div class="muted" style="font-size:.8rem">{{ _("Сейчас: {path}", path=settings.inbox_dir) }}</div>
+        <div class="muted" style="font-size:.8rem">{{ _("Положите сюда аудио- или видеофайлы (mp3, flac, m4a, wav, mp4…) — через несколько секунд каждый станет задачей обработки, как при загрузке через «Добавить». Исполнитель и название берутся из тегов файла или из имени «Исполнитель - Название». После обработки файл переносится в подпапку _done. Подпапки не просматриваются. Удобно, чтобы добавить много песен сразу или чтобы торрент-клиент складывал сюда готовые загрузки.") }}</div>
+      </div>
+    </div>
+    <div class="muted" style="font-size:.8rem">{{ _("Путь можно указать полностью (например, {example}) или относительно папки программы ({root}).", example="D:\\Music\\Karaoke", root=root) }}</div>
+  </div>
+  <button class="btn primary">{{ _("Сохранить") }}</button>
+</form>
+{% endblock %}
