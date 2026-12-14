@@ -1,4 +1,5 @@
-"""CLI: `karaoke prepare ...`, `karaoke usdb-search ...`, `karaoke serve`, `karaoke control` (tray app), `karaoke open`."""
+"""CLI: `karaoke prepare ...`, `karaoke usdb-search ...`, `karaoke serve`, `karaoke control` (tray app), `karaoke open`,
+`karaoke examples`."""
 from __future__ import annotations
 
 import argparse
@@ -74,6 +75,25 @@ def cmd_control(args: argparse.Namespace) -> int:
     return run(args.port, manage_server=not args.no_server, tray=not args.no_tray, open_now=args.open)
 
 
+def cmd_examples(args: argparse.Namespace) -> int:
+    """Download the two freely licensed example songs into the songs folder and add them to the library."""
+    from . import examples, songfiles
+    from .db import Database
+
+    settings = load_settings()
+    print(f"downloading {examples.URL} (~{examples.SIZE_MB} MB)", flush=True)
+    try:
+        names = examples.fetch(settings.songs_dir, settings.work_dir)
+    except examples.ExamplesError as e:
+        print(e, file=sys.stderr)
+        return 1
+    added = songfiles.register_new(Database(settings.db_path), settings.songs_dir)
+    for n in names:
+        print(f"  {settings.songs_dir / n}")
+    print(f"added to the library: {added}" if names else "the example songs are already in the songs folder")
+    return 0
+
+
 def cmd_open(args: argparse.Namespace) -> int:
     """The «Караоке» shortcut: open the panel, starting karaoke first if it is not running."""
     from .control.tray import launch
@@ -120,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
 
     so = sub.add_parser("open", help="open the control panel, starting the tray app if needed (desktop shortcut)")
     so.set_defaults(func=cmd_open)
+
+    se = sub.add_parser("examples", help="download two freely licensed example songs, ready to sing")
+    se.set_defaults(func=cmd_examples)
 
     args = p.parse_args(argv)
     return args.func(args)

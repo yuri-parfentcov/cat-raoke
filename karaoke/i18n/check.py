@@ -32,6 +32,7 @@ def ui_files() -> list[Path]:
     files += sorted(p for p in (web / "static").glob("*.js") if not p.name.endswith(".min.js"))
     files += sorted(web.glob("*.py")) + sorted((PKG / "control").glob("*.py")) + sorted((PKG / "live").glob("*.py"))
     files += [PKG / "songfiles.py", PKG / "lyrics_edit.py"]  # their errors are shown on the song / editor page
+    files += [PKG / "examples.py"]  # its errors are shown in the empty library
     return files
 
 

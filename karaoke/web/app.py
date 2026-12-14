@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import escape
 
-from .. import i18n, songfiles, ultrastar
+from .. import examples, i18n, songfiles, ultrastar
 from ..config import ROOT, SEPARATION_MODELS, WHISPER_MODELS, Settings, load_settings
 from ..control import addresses
 from ..db import Database, now
@@ -85,6 +85,8 @@ def asset(name: str) -> str:
 
 templates.env.globals["asset"] = asset
 templates.env.globals["can_manage"] = _pin.can_manage   # the host's buttons are not shown to guests
+templates.env.globals["examples_songs"] = examples.SONGS   # the empty library's "Download example songs"
+templates.env.globals["examples_mb"] = examples.SIZE_MB
 
 # translated where shown (settings_page)
 PLAYER_BACKGROUNDS = [("video", N_("YouTube-ролик: исходный или найденный клип (без звука)")), ("aurora", N_("Сияние")),
@@ -431,34 +433,21 @@ def play_progress(play_id: int, seconds: float = Form(0), completed: int = Form(
 @app.post("/library/rescan")
 def library_rescan():
     """Register song folders that exist on disk but not in the DB (CLI-prepared, usdb_syncer, manual)."""
-    settings = load_settings()
-    known = {r["folder"] for r in state.db.q("SELECT folder FROM songs")}
-    added = 0
-    for folder in sorted(p for p in settings.songs_dir.iterdir() if p.is_dir()):
-        if str(folder) in known:
-            continue
-        txts = list(folder.glob("*.txt"))
-        if not txts:
-            continue
-        try:
-            song = ultrastar.load(txts[0])
-        except Exception:  # noqa: BLE001
-            continue
-        if not song.notes:
-            continue
-        base = txts[0].stem
-        cover = song.get("COVER")
-        creator = song.get("CREATOR", "")
-        state.db.upsert_song(
-            artist=song.artist or "Unknown", title=song.title or base, folder=str(folder), base=base,
-            notes_source="auto" if "UltraSinger" in creator else ("lyrics" if "lyrics aligned" in creator else "scan"),
-            usdb_id=None, yt_id=None, source_kind="scan", source_ref=str(folder),
-            duration=song.beat_to_ms(song.notes[-1].end) / 1000 if song.bpm else 0,
-            note_count=len(song.notes), language=song.get("LANGUAGE"),
-            has_cover=1 if cover and (folder / cover).exists() and cover == f"{base} [CO].jpg" else 0,
-        )
-        added += 1
+    added = songfiles.register_new(state.db, load_settings().songs_dir)
     return RedirectResponse(f"/?rescan={added}", status_code=303)
+
+
+@app.post("/library/examples")
+def library_examples(request: Request):
+    """The empty library's "Download example songs": the two freely licensed songs from the project's release,
+    unpacked into the songs folder and registered — the library opens with them."""
+    settings = load_settings()
+    try:
+        examples.fetch(settings.songs_dir, settings.work_dir)
+    except examples.ExamplesError as e:
+        return render(request, "examples_box.html", examples_error=str(e))
+    added = songfiles.register_new(state.db, settings.songs_dir)
+    return Response(status_code=204, headers={"HX-Redirect": f"/?examples={added}"})
 
 
 @app.get("/cover/{song_id}")

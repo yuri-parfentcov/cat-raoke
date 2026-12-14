@@ -165,5 +165,8 @@
   "Нужен PIN — введите его на странице караоке.": "PIN needed — enter it on a karaoke page.",
   "Неверный PIN.": "Wrong PIN.",
   "PIN — от 4 до 8 цифр.": "The PIN is 4 to 8 digits.",
-  "PIN и повтор не совпадают.": "The PIN and its repeat differ."
+  "PIN и повтор не совпадают.": "The PIN and its repeat differ.",
+  "архив с примерами больше ожидаемого — скачивание прервано": "the example archive is larger than expected — download stopped",
+  "не удалось скачать песни-примеры: {error}": "could not download the example songs: {error}",
+  "скачанный архив с примерами повреждён": "the downloaded example archive is damaged"
 }

@@ -64,7 +64,8 @@ Start with one computer and add the rest when you need it.
 
 ### 1. Try it on one computer
 
-Open **http://localhost** on the server computer, pick a song and press ▶. The sound comes from the computer's
+Open **http://localhost** on the server computer, pick a song (no songs yet? download the
+[example songs](#first-start)) and press ▶. The sound comes from the computer's
 speakers; F goes full screen. Sing without a microphone, or connect phones as microphones (setup 2) to get voice lines
 and scores.
 
@@ -151,6 +152,8 @@ copy settings.example.toml settings.toml
 # the app for phone microphones (optional): the /app page offers it to phones
 md -Force data\app
 iwr https://github.com/yuri-parfentcov/cat-raoke/releases/latest/download/karaoke-mic.apk -OutFile data\app\karaoke-mic.apk
+# two ready example songs (optional, ~33 MB): sing right away, nothing to prepare
+.venv\Scripts\karaoke examples
 powershell -ExecutionPolicy Bypass -File install_autostart.ps1   # start with Windows, "Cat RaOke" shortcut
 ```
 
@@ -177,6 +180,12 @@ Then open the site and go to **Settings**:
    up in the router). With port 80 the address is shorter: `http://karaoke.home` instead of `http://192.168.1.20:8080`.
 3. **PIN for managing** — if guests use your Wi-Fi (see [Guests and the PIN](#guests-and-the-pin)).
 4. **Appearance** — theme, text size, language.
+
+**Example songs.** While the library is empty, its page has a **Download the example songs** button (~33 MB) — the
+same as the `karaoke examples` command in the install steps. These are two ready songs under free licenses:
+Jonathan Coulton — "Code Monkey" and Nine Inch Nails — "Discipline". Their backing tracks, syllable-timed lyrics and
+notes were made by this program, so you can sing right away and see how everything works, then add your own songs.
+The examples are deleted like any song: ✎ → Delete song.
 
 ## How a song becomes karaoke
 
@@ -497,6 +506,16 @@ branding/            the logo and icon; make_assets.py makes every picture from 
 ## License
 
 [MIT](LICENSE). Third-party components and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+The example songs ([example-songs release](https://github.com/yuri-parfentcov/cat-raoke/releases/tag/example-songs)) are not under MIT:
+
+- Jonathan Coulton — "Code Monkey" (2006): [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/);
+- Nine Inch Nails — "Discipline", from the album The Slip (2008):
+  [CC BY-NC-SA 3.0 US](https://creativecommons.org/licenses/by-nc-sa/3.0/us/).
+
+Their backing tracks, vocals, syllable-timed lyrics and notes were made from these recordings by Cat RaOke and are
+shared on the same terms: non-commercial use only, with credit to the authors. Details are in `LICENSE.md` in each
+song's folder.
 
 Cat RaOke is a tool for personal use. Songs, lyrics and notes belong to their authors; following the terms of YouTube,
 USDB and lyrics sites and respecting music copyright is up to you.

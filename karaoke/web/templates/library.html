@@ -48,6 +48,7 @@
     htmx.trigger('#libctl', 'change');
   }
 </script>
+{% if request.query_params.get('examples') is not none %}<div class="note ok">{{ _("Песни-примеры добавлены: {n}. Нажмите ▶ на плитке, чтобы спеть.", n=request.query_params.get('examples')) }}</div>{% endif %}
 {% if request.query_params.get('rescan') is not none %}<div class="note ok">{{ _("Добавлено из папки: {n}", n=request.query_params.get('rescan')) }}</div>{% endif %}
 <div id="grid">{% include "library_grid.html" %}</div>
 <script>

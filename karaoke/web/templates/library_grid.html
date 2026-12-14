@@ -1,6 +1,7 @@
 {% if not songs %}
   {% if only_flagged %}<div class="card muted">{% if q %}{{ _("Помеченных на переделку по «{q}» нет.", q=q) }}{% else %}{{ _("Помеченных на переделку нет.") }}{% endif %} {{ _("Пометить песню — 🚩 на плитке (при наведении), в плеере или на странице песни.") }}</div>
-  {% else %}<div class="card muted">{{ _("Пока пусто.") }} {% if q %}{{ _("Ничего не найдено по «{q}».", q=q) }}{% else %}{{ _h("Добавьте песни через «Добавить» или положите mp3 в папку <code>{dir}</code>.", dir=settings.inbox_dir) }}{% endif %}</div>{% endif %}
+  {% else %}<div class="card muted">{{ _("Пока пусто.") }} {% if q %}{{ _("Ничего не найдено по «{q}».", q=q) }}{% else %}{{ _h("Добавьте песни через «Добавить» или положите mp3 в папку <code>{dir}</code>.", dir=settings.inbox_dir) }}{% endif %}</div>
+  {% if not q and can_manage(request) %}{% include "examples_box.html" %}{% endif %}{% endif %}
 {% else %}
 <div class="libstats">
   <span class="main">{% if only_flagged %}🚩 {% endif %}{% if q or only_flagged %}{{ _h("Найдено: <b>{n}</b> {songs}", n=stats.songs, songs=stats.songs|plural('песня', 'песни', 'песен')) }}{% else %}<b>{{ stats.songs }}</b> {{ stats.songs|plural('песня', 'песни', 'песен') }}{% endif %}</span>

@@ -260,5 +260,11 @@
   "Задать PIN": "Set a PIN",
   "Убрать PIN": "Remove the PIN",
   "Выйти на этом устройстве": "Sign out on this device",
-  "Новый PIN выводит из управления все остальные устройства.": "A new PIN signs every other device out of managing."
+  "Новый PIN выводит из управления все остальные устройства.": "A new PIN signs every other device out of managing.",
+  "Попробовать сразу": "Try it right away",
+  "Две готовые песни-примера: минус, текст по слогам и ноты уже сделаны — можно сразу петь и посмотреть, как всё работает, не дожидаясь обработки своих песен.": "Two ready example songs: the backing track, syllable-timed lyrics and notes are already made — sing right away and see how everything works before your own songs are prepared.",
+  "Песни распространяются под свободными лицензиями Creative Commons (только некоммерческое использование); условия — в файле LICENSE.md в папке каждой песни.": "The songs are shared under free Creative Commons licenses (non-commercial use only); the terms are in LICENSE.md in each song's folder.",
+  "Скачать песни-примеры ({mb} МБ)": "Download the example songs ({mb} MB)",
+  "Скачиваю с GitHub…": "Downloading from GitHub…",
+  "Песни-примеры добавлены: {n}. Нажмите ▶ на плитке, чтобы спеть.": "Example songs added: {n}. Press ▶ on a tile to sing."
 }

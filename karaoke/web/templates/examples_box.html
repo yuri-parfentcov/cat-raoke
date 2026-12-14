@@ -1,0 +1,11 @@
+{# The empty library: download the two example songs from the project's release (karaoke/examples.py) #}
+<div class="card" id="examples">
+  <h3 style="margin-top:0">🎤 {{ _("Попробовать сразу") }}</h3>
+  <p>{{ _("Две готовые песни-примера: минус, текст по слогам и ноты уже сделаны — можно сразу петь и посмотреть, как всё работает, не дожидаясь обработки своих песен.") }}</p>
+  <ul>{% for s in examples_songs %}<li>{{ s }}</li>{% endfor %}</ul>
+  <p class="muted" style="font-size:.867rem">{{ _("Песни распространяются под свободными лицензиями Creative Commons (только некоммерческое использование); условия — в файле LICENSE.md в папке каждой песни.") }}</p>
+  {% if examples_error %}<div class="note warn">{{ examples_error }}</div>{% endif %}
+  <button class="btn primary" hx-post="/library/examples" hx-target="#examples" hx-swap="outerHTML"
+          hx-indicator="#examples-ind" hx-disabled-elt="this">⬇ {{ _("Скачать песни-примеры ({mb} МБ)", mb=examples_mb) }}</button>
+  <div id="examples-ind" class="htmx-indicator load-ind"><span class="spinner"></span>{{ _("Скачиваю с GitHub…") }}</div>
+</div>

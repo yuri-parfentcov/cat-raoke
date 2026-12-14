@@ -1,14 +1,48 @@
-"""A library song on disk: renaming it (folder, files, #ARTIST / #TITLE in its .txt)."""
+"""A library song on disk: registering folders found in the songs folder, renaming a song (folder, files,
+#ARTIST / #TITLE in its .txt)."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 from . import ultrastar
 from .i18n import _
 
 # headers that name a file next to the .txt
 FILE_HEADERS = ("MP3", "AUDIO", "VOCALS", "INSTRUMENTAL", "COVER", "BACKGROUND", "VIDEO")
+
+
+def register_new(db: Any, songs_dir: Path) -> int:
+    """Add song folders that are on disk but not in the library (CLI-prepared, usdb_syncer, copied in by hand, the
+    example songs). Returns how many were added."""
+    known = {r["folder"] for r in db.q("SELECT folder FROM songs")}
+    added = 0
+    for folder in sorted(p for p in songs_dir.iterdir() if p.is_dir()):
+        if str(folder) in known:
+            continue
+        txts = list(folder.glob("*.txt"))
+        if not txts:
+            continue
+        try:
+            song = ultrastar.load(txts[0])
+        except Exception:  # noqa: BLE001
+            continue
+        if not song.notes:
+            continue
+        base = txts[0].stem
+        cover = song.get("COVER")
+        creator = song.get("CREATOR", "")
+        db.upsert_song(
+            artist=song.artist or "Unknown", title=song.title or base, folder=str(folder), base=base,
+            notes_source="auto" if "UltraSinger" in creator else ("lyrics" if "lyrics aligned" in creator else "scan"),
+            usdb_id=None, yt_id=None, source_kind="scan", source_ref=str(folder),
+            duration=song.beat_to_ms(song.notes[-1].end) / 1000 if song.bpm else 0,
+            note_count=len(song.notes), language=song.get("LANGUAGE"),
+            has_cover=1 if cover and (folder / cover).exists() and cover == f"{base} [CO].jpg" else 0,
+        )
+        added += 1
+    return added
 
 
 class RenameError(Exception):
