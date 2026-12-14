@@ -482,7 +482,9 @@
   function drawNotes(t) {
     if (canvas.classList.contains('hidden')) return;
     var W = canvas.clientWidth, H = canvas.clientHeight;
-    if (canvas.width !== Math.round(W * devicePixelRatio)) { canvas.width = W * devicePixelRatio; canvas.height = H * devicePixelRatio; }
+    // both sizes: the lane gets taller when phones connect (body.live), its width stays the same
+    var bw = Math.round(W * devicePixelRatio), bh = Math.round(H * devicePixelRatio);
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     ctx.clearRect(0, 0, W, H);
     var i = findLine(t), line = i >= 0 ? lines[i] : lines[0];

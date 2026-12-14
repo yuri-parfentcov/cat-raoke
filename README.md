@@ -1,300 +1,497 @@
-# Cat RaOke — домашний караоке-комбайн
+<p align="center"><img src="karaoke/web/static/brand/logo-640.png" width="300" alt="Cat RaOke"></p>
 
-Локальный «подготовщик» песен + библиотека + караоке-плеер в браузере + режим вечеринки.
+<p align="center"><b>Home karaoke from any song.</b><br>
+It makes the backing track, syllable-timed lyrics and notes by itself — and you sing in a browser on a TV, laptop or projector.</p>
 
-Из любой песни делается папка формата UltraStar 1.1.0:
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
-```
-songs/Исполнитель - Название/
-  Исполнитель - Название.txt          ноты + текст, #AUDIO / #VOCALS / #INSTRUMENTAL / #COVER
-  Исполнитель - Название.mp3          оригинал
-  Исполнитель - Название [VOC].mp3    только вокал
-  Исполнитель - Название [INSTR].mp3  минус (без вокала)
-  Исполнитель - Название [CO].jpg     обложка
-```
+![The player: lyrics scroll up, notes on top with the voice lines of two singers singing into their phones](docs/img/player.en.png)
 
-**Откуда ноты (без них нет оценки):**
+## What it is
 
-0. Приоритет: USDB → известный текст, выровненный по вокалу → распознавание Whisper.
-1. **USDB** (usdb.animux.de, ~35 тыс. песен) — готовая разметка, сделанная людьми. Аудио скачивается
-   с YouTube по ссылке из тега `#VIDEO:a=…,v=…` (именно та дорожка, под которую выставлен `#GAP`).
-   Нужен бесплатный аккаунт: https://usdb.animux.de/index.php?link=register → Настройки → USDB.
-   Русских песен там немного и часто в транслите («Sergey Lazarev - Eto vse ona») — автоподбор ищет
-   и кириллицей, и транслитом; при ручном поиске пробуйте оба варианта.
-2. **Известный текст + выравнивание** — текст берётся из [LRCLIB](https://lrclib.net) (бесплатная база,
-   есть и построчные таймкоды), если там нет — из NetEase Cloud Music, в крайнем случае — простой текст с
-   [lyricshare.net](https://lyricshare.net) (много русских песен; пометки «Припев» убираются, повторы припева
-   разворачиваются); кандидаты сверяются по исполнителю,
-   названию (без хвостов вроде «(Remake)», с учётом транслита) и длительности. Или текст вставляется вручную в форме «Добавить» / «Переделать» / на странице задачи;
-   слова привязываются к вокалу (wav2vec2 forced alignment, окна строк — по Whisper-якорям), режутся на слоги
-   (pyhyphen), высоту нот считает UltraSinger в режиме re-pitch. Слова точные, строки — настоящие фразы.
-   Где Whisper не расслышал кусок песни (зациклился на «бррр…», свалил слова в кучу), его слова не служат
-   якорями: строки этого куска выравниваются по своему тексту целиком на весь промежуток между услышанными
-   строками — повтор припева не «прилипает» к следующему повтору и не сжимается.
-   Если текст в LRCLIB короче песни (обычно без повторов припева), хвост остаётся без слов — вставьте полный текст.
-3. **UltraSinger** — распознавание с нуля (Whisper распознаёт слова, SwiftF0 — высоту), когда текста нет нигде.
-   Качество хуже USDB. Если слова распознались с ошибками — «Переделать» со вставленным текстом
-   (или правка .txt в [YASS](https://github.com/DoubleDee73/yass)).
+Cat RaOke turns any song into karaoke. Find it in the catalog or paste a YouTube link, and 5–20 minutes later it is in
+your library with a backing track, the original vocals, syllable-by-syllable lyrics and notes. It all runs at home on
+one Windows computer: no cloud, no subscription, no graphics card.
 
-**Откуда аудио:** YouTube-ссылка, свои файлы (форма загрузки или папка `inbox/`), либо YouTube-дорожка
-из тега USDB. Торрент-поиска здесь нет — если ваш торрент-клиент кладёт готовые файлы в `inbox/`
-(qBittorrent: «Запускать внешнюю программу по завершении» → `move` в `<папка караоке>\inbox`), они
-подхватятся сами.
+- **Your own karaoke library.** Browse artists' discographies, take ready-made notes from the USDB database, and get
+  lyrics and notes made automatically for everything else.
+- **A browser player for any screen.** Lyrics scroll up, syllables light up, notes run on top. The **Vocals** slider
+  brings the singer's voice back in if you want to sing along with it. Behind it all, the song's video or an animation.
+- **Guests pick songs from their own phones** by a QR code and join the queue. Nothing to install.
+- **Phones as microphones.** Up to 4 people sing into Android phones: each voice is drawn over the notes, and every
+  singer gets a score at the end of the song.
+- **Easy fixes.** If the lyrics drift away from the music, move them in the editor — a line at a time or the whole rest
+  of the song at once.
+- **A warm-up** before singing: exercises, a tuner and a history of your sessions.
+- The interface is in English and Russian.
 
-**Разделение вокала:** модели UVR (MDX-Net / BS-Roformer / Demucs) через `python-audio-separator`,
-без GUI. **GPU не нужен**, всё считается на CPU в фоновой очереди.
-Перед разделением громкость исходника выравнивается одним линейным усилением до −14 LUFS (пик не выше
-−1 dBTP, без компрессии; настройка «Нормализация громкости»). Очень тихие файлы (≈−27 LUFS) иначе ломают
-MDX-Net: почти весь звук уходит в вокал, а минус получается едва слышным.
+## Contents
 
-## Установка (Windows)
+- [How it fits together](#how-it-fits-together)
+- [Setups](#setups): [one computer](#1-try-it-on-one-computer) · [TV and phone mics](#2-a-tv-and-phones-instead-of-microphones) ·
+  [TV, mixer and headphones](#3-a-tv-a-mixer-microphones-and-headphones) · [party](#4-party-guests-pick-the-songs)
+- [Installation](#installation)
+- [How a song becomes karaoke](#how-a-song-becomes-karaoke)
+- [When something is off: fixing a song](#when-something-is-off-fixing-a-song)
+- [What happens by itself](#what-happens-by-itself)
+- [Singing](#singing): [the player](#the-player) · [backgrounds](#backgrounds) · [library](#library) ·
+  [playlists](#playlists-and-favorite-artists) · [warm-up](#warm-up)
+- [Guests and the PIN](#guests-and-the-pin)
+- [Phone as a microphone](#phone-as-a-microphone)
+- [Interface language](#interface-language)
+- [Under the hood](#under-the-hood)
+- [License](#license)
 
-Нужны Windows 11 (на Windows 10 не проверялось) и несколько гигабайт на диске: окружения Python занимают ≈3,3 ГБ, модели (≈1–3 ГБ)
-скачиваются при первой обработке песни. Команды выполняются в папке проекта («папка караоке»):
+## How it fits together
+
+![The computer with Cat RaOke serves pages over the home Wi-Fi: to the TV, your phone, guests' phones and phone microphones](docs/img/overview.en.svg)
+
+One Windows computer is the **server**: it downloads and processes songs, keeps the library and serves the pages.
+Everything else is just a browser on the same Wi-Fi: the TV shows the player, you add and fix songs from your phone or
+laptop, guests choose what to sing. Only the server needs installing — plus the app on phones that will be
+microphones.
+
+## Setups
+
+Start with one computer and add the rest when you need it.
+
+| | Voice through the speakers | Voice lines and scores | What you need |
+|---|---|---|---|
+| [One computer](#1-try-it-on-one-computer) | — | with phone microphones | just the computer |
+| [TV and phones](#2-a-tv-and-phones-instead-of-microphones) | no | yes | Android phones |
+| [TV, mixer, headphones](#3-a-tv-a-mixer-microphones-and-headphones) | yes, no delay | no | a mixer, microphones, headphones or speakers |
+| [Party](#4-party-guests-pick-the-songs) | adds to any setup: guests pick songs from their phones | | |
+
+### 1. Try it on one computer
+
+Open **http://localhost** on the server computer, pick a song and press ▶. The sound comes from the computer's
+speakers; F goes full screen. Sing without a microphone, or connect phones as microphones (setup 2) to get voice lines
+and scores.
+
+### 2. A TV and phones instead of microphones
+
+For those without a mixer and microphones.
+
+![The computer serves the player to the TV over Wi-Fi; the singers' phones hear the music from the TV speakers and send their voices to the server](docs/img/setup-phones.en.svg)
+
+1. Open the karaoke's address in the TV's browser (the address is in the tray app's window and at the top of the
+   site). If the TV has no browser, connect a laptop or a computer to it with an HDMI cable.
+2. Start a song and press **📱** in the player: a QR code appears.
+3. Singers scan it, install the Cat RaOke app and press **Connect the phone**. Up to 4 phones at a time.
+
+Hold the phone like a microphone. The voice is not played through the speakers: the phone listens to the singer and
+the music, and the server draws each singer's voice over the notes and keeps the score. The phone works out every
+delay (TV, Bluetooth, Wi-Fi) by itself from the music it hears — so the music has to play from speakers, not in
+headphones. More in [Phone as a microphone](#phone-as-a-microphone).
+
+### 3. A TV, a mixer, microphones and headphones
+
+Classic karaoke: the voices go by wire and are heard with no delay. For example: a TV, a mixer, two microphones and
+two pairs of headphones through a headphone amplifier.
+
+![Computer over Wi-Fi → TV → TV audio out → mixer; two microphones into the mixer; out of the mixer — a headphone amplifier for two pairs of headphones and, optionally, room speakers](docs/img/setup-mixer.en.svg)
+
+- **The TV's sound goes into the mixer.** A headphone (3.5 mm) or RCA output will do. If the TV has only an optical
+  output, you need an inexpensive optical-to-analog converter (DAC). If the player runs on a computer connected to the
+  TV by HDMI, you can feed the mixer from the computer's own audio output instead.
+- **Microphones go into the mixer**, and the mixer into the headphone amplifier: every singer sets their own volume.
+  Room speakers go on the mixer's main output if everyone should hear.
+- **If the lyrics run ahead of or behind the sound** (a soundbar, Bluetooth, the TV's picture processing), move the
+  **Lyrics** slider in the player: the shift is remembered for the song, and 💾 writes it into the song file for good.
+- **The Vocals slider** at 0% is a clean backing track; higher, the original singer's voice is mixed back in (handy
+  while you are still learning the song).
+
+There are no scores in this setup: a phone microphone needs to hear the music from speakers, and here it plays in
+headphones.
+
+### 4. Party: guests pick the songs
+
+<p align="center">
+  <img src="docs/img/party.en.png" width="260" alt="The guests' page on a phone: name, queue and song list">
+  &nbsp;
+  <img src="docs/img/queue.en.png" width="560" alt="The host's queue: who sings next, a QR code for guests">
+</p>
+
+Open the **Queue** page — it has a QR code for guests. Guests scan it with a phone (on the same Wi-Fi), enter a
+name, find a song and press **Sing**. The host sees the queue, starts the song with **🎤 Sing** and marks it
+**✓ Sung**. Guests can only choose and sing; the library and settings can be locked with a [PIN](#guests-and-the-pin).
+
+## Installation
+
+### What you need
+
+- **Windows 11** (Windows 10 is untested). No graphics card needed — everything runs on the CPU.
+- **Memory:** 8 GB or more — separating the voice from the music takes up to 4 GB.
+- **Disk:** ≈3.3 GB for the Python environments, 1–3 GB for models (downloaded on the first song) and ≈15–20 MB per song.
+- **Internet** to download songs, notes and lyrics. Singing works without it (except the YouTube video background).
+
+### Steps
+
+In PowerShell:
 
 ```powershell
-winget install Python.Python.3.12        # нужен именно 3.12 (audio-separator ≠ 3.14, UltraSinger = 3.12)
-winget install Gyan.FFmpeg                # ffmpeg в PATH
-winget install Git.Git                    # для UltraSinger
+winget install Python.Python.3.12        # exactly 3.12
+winget install Gyan.FFmpeg                # ffmpeg on the PATH
+winget install Git.Git
+git clone https://github.com/yuri-parfentcov/cat-raoke karaoke
+cd karaoke
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -e ".[dev]"
 
-# UltraSinger (автоноты) → tools\UltraSinger, отдельный venv
+# UltraSinger (automatic notes) goes into tools\UltraSinger, with its own environment
 git clone https://github.com/rakuri255/UltraSinger tools\UltraSinger
-git -C tools\UltraSinger checkout e94d94246042e48214286a0e144a4bd25832e60e   # проверенная версия: выравниватель
-                                          # опирается на её внутренности, новые могут его сломать
+git -C tools\UltraSinger checkout e94d94246042e48214286a0e144a4bd25832e60e   # the tested version
 irm https://astral.sh/uv/install.ps1 | iex
 cd tools\UltraSinger
 uv sync --extra windows --python (py -3.12 -c "import sys;print(sys.executable)")
 uv pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision torchaudio
 cd ..\..
 
-copy settings.example.toml settings.toml   # и отредактировать (или через веб «Настройки»)
+copy settings.example.toml settings.toml
+powershell -ExecutionPolicy Bypass -File install_autostart.ps1   # start with Windows, "Cat RaOke" shortcut
 ```
 
-## Запуск
+UltraSinger is pinned to a tested version: the lyrics alignment relies on its internals, and newer versions may break
+it.
 
-Караоке — это **приложение со значком в трее** (поющий кот у часов). Точка на значке — состояние сервера:
-зелёная — работает, жёлтая — запускается, красная — остановлен; в подсказке — сколько устройств онлайн.
-Меню по правой кнопке: статус, «Онлайн: N, поют: M», что обрабатывается, **адрес для ТВ** (щелчок — скопировать);
-**Открыть панель** (то же — левый клик по значку), Открыть сайт; ▶ Запустить / ↻ Перезапустить / ■ Остановить сервер
-(если идёт обработка песни — переспросит); **Выход** — закрыть караоке целиком (сервер останавливается).
-Нет значка — караоке не запущено: ярлык **«Cat RaOke»** (рабочий стол, меню «Пуск») запускает всё и открывает панель;
-если уже запущено — просто открывает панель. Windows 11 прячет новые значки под «^» — приложение один раз закрепляет
-свой значок у часов (убрать обратно — перетащить в «^», выбор запоминается).
+### First start
 
-**Автозапуск**: `powershell -ExecutionPolicy Bypass -File install_autostart.ps1` регистрирует задачу планировщика
-«Karaoke server» (при входе в Windows: `serve_hidden.ps1` → `python -m karaoke control`) и создаёт ярлыки. Приложение
-запускает веб-сервер и поднимает его при падении; если упало само приложение, `serve_hidden.ps1` перезапустит его
-через 5 с, и оно подхватит работающий сервер (сайт не прерывается); после «Выхода» не перезапускает. Логи:
-`work\serve.log` (события), `work\serve.err.log` (сервер), `work\control.err.log` (приложение). Убрать автозапуск —
-`Unregister-ScheduledTask -TaskName "Karaoke server" -Confirm:$false`.
+The **Cat RaOke** shortcut on the desktop starts the karaoke, and an icon appears by the clock — a singing cat. The dot
+on it shows the server's state: green — running, yellow — starting, red — stopped. Click the icon to open the window:
 
-Без трея: `.venv\Scripts\python -m karaoke serve` (только сервер) или `start.bat` (приложение в консоли).
-Своё HTTP-API у приложения — http://127.0.0.1:8090 (только с этого компьютера, страниц нет): `/api/state`,
-`/api/server/{start|stop|restart}`, `/api/show` (показать окно — так его поднимает ярлык). Отдельно от сайта, потому
-что должно отвечать, когда сайт остановлен или перезапускается. Без трея (`--no-tray --open`) открывается сам сайт.
-Адрес и порт — в «Настройки → Адрес сервера» (в `settings.toml`: `[server] public_url`, `port`), например:
-порт 80, имя в домашней сети **http://karaoke.d**. Имя — необязательная запись в роутере (DNS), оно не заменяет
-IP-адрес: сервер слушает все адреса компьютера (`host = "0.0.0.0"`) и не смотрит, по какому имени к нему пришли, так что
-`http://<ip-компьютера>[:порт]` открывается всегда. Порт, отличный от 80, добавляется и к имени (karaoke.d:8080).
-Карточка показывает оба адреса и проверяет имя (ведёт ли оно на этот компьютер); имя или порт с ошибкой (занятый
-порт, имя с пробелом или путём) не сохраняются. Новый порт работает после перезапуска: кнопка в карточке перезапускает
-сервер через приложение в трее и открывает настройки на новом порту; трей следит за портом сам (берёт его из
-настроек при запуске сервера и у самого процесса, если сервер слушает другой). QR-коды для телефонов (очередь,
-«подключить телефон» в плеере) ведут на IP — телефоны с «частным DNS» имена из роутера не находят; в шапке сайта,
-на странице очереди и в окне трея видны оба адреса.
+- **The address for the TV and phones** — what to type in a browser, a Copy button and the QR code of the guests' page.
+- **The server** — start, stop, restart; what is being processed; the log.
+- **Connections** — which devices are online and who is singing what.
 
-### Панель управления
+On the first start Windows asks to let Python through the firewall — allow it for private networks, or phones and
+the TV will not connect.
 
-Обычное окно Windows (Qt) из меню значка, по левому клику на значок или по ярлыку; повторное открытие поднимает то же
-окно, крестик только прячет его (значок остаётся). В окне — адрес, сервер и подключения.
+Then open the site and go to **Settings**:
 
-- **Адрес для телевизора и телефонов** — что набрать в браузере ТВ/телефона: имя из `public_url` (например, http://karaoke.d) с
-  проверкой, что оно указывает на этот компьютер, и IP-адрес компьютера (работает всегда, пока устройства в той же
-  сети); кнопки «Копировать» / «Открыть здесь», QR-код страницы гостей `/party` для телефонов. Адрес перепроверяется
-  раз в минуту (роутер может выдать новый IP) и по «⟳ Проверить».
-- **Сервер** — ▶ Запустить / ■ Остановить / ↻ Перезапустить, PID, время работы, память, что сейчас обрабатывается.
-  Если идёт обработка песни, панель переспросит: после остановки задача начнётся заново. Упавший сервер приложение
-  поднимает само (через 5 с, при повторных падениях — реже) и показывает уведомление. Остановка действует до «Выхода»
-  или следующего входа в Windows. «События и журнал» — последние строки лога сервера.
-- **Подключения** — сколько устройств онлайн (запрос или «пульс» страницы за последние 90 с) и кто где:
-  телефон/ТВ/компьютер и браузер, страница («Гости: выбор песни», «поёт: Исполнитель — Песня»), когда был;
-  серым — заходившие за последний час. Страницы шлют пульс раз в 25 с (`static/hb.js`).
+1. **USDB** — a free account at [usdb.animux.de](https://usdb.animux.de/index.php?link=register) gives you ready-made
+   notes, made by people, for tens of thousands of songs.
+2. **Server address** — the port and, optionally, a name in your home network (say `karaoke.home`; it has to be set
+   up in the router). With port 80 the address is shorter: `http://karaoke.home` instead of `http://192.168.1.20:8080`.
+3. **PIN for managing** — if guests use your Wi-Fi (see [Guests and the PIN](#guests-and-the-pin)).
+4. **Appearance** — theme, text size, language.
 
-- **Библиотека** — сетка песен; клик по плитке сразу открывает плеер `/play/<id>`, ✎ (на плитке и в плеере) — страница песни: переделать, удалить
-  («Переделать», удалить, прослушать дорожки). Статистика пения браузерного плеера: сколько раз запускали
-  (запуск = первое ▶ на странице), сколько допели до конца, когда пели последний раз. Сортировка: по алфавиту,
-  чаще/реже пели, недавно/давно пели, новые/старые по дате добавления; «👤 По исполнителям» — разбивка
-  на группы со «▶ Спеть все». Выбранный вид запоминается (cookie). 🚩 — пометка «нужно переделать»
-  (на плитке при наведении, в плеере — с заметкой «что не так», на странице песни); фильтр «🚩 На переделку»
-  показывает только помеченные; пометка снимается сама после успешной пересборки. В «Переделать» можно сменить
-  запись (если звук плохой): «🔍 Найти варианты» — список роликов YouTube с длительностью (отмечено, какие совпадают
-  с альбомной версией, а какие — караоке/кавер/концерт), ▶ — послушать прямо на странице; или своя ссылка, или свой файл.
-  С новой записью «оставить ноты» невозможно — слова выравниваются заново; обложка песни сохраняется. «Пересканировать папку» — подхватить
-  папки, которых нет в базе (например от usdb_syncer).
-- **Текст и синхронизация** (страница песни → «✎ Текст и синхронизация», `/songs/<id>/edit`) — ручная правка без пересборки:
-  - «Слова» — текст правится как документ (строка = строка на экране). Слова, которые остались, сохраняют
-    время и ноты; заменённое слово занимает время прежнего, новое — паузу рядом (или делит время с соседом),
-    слоги новых слов поют мелодию, которая там была. Строки разбиваются и склеиваются переносом строки.
-    Отдельное «—» в файле со своей нотой остаётся как было, новое «—» приклеивается к слову без ноты.
-  - «Синхронизация» — песня играет (можно на 75 / 50 %), Enter в начале строки ставит её на этот момент
-    (Shift+Enter — сдвигает и все следующие), ← → — сдвиг на 0,1 с, строку можно перетащить или растянуть
-    за край на дорожке голоса (волна из `[VOC]`). Слова внутри строки двигаются и растягиваются вместе с ней.
-    Галочка «⇉ И все следующие» делает так для любого сдвига (Enter, ← →, перетаскивание): если съехало
-    всё со второго куплета, достаточно поставить на место его первую строку.
-  - «Заново по тексту» — вставленный текст (обычный или LRC) выравнивается по уже готовому вокалу песни:
-    задача `realign` в очереди, несколько минут (≈4 мин на 3,5-минутную песню), без скачивания и разделения;
-    если какая-то строка всё же встанет мимо, её быстро поправить в «Синхронизации».
-  - Каждое изменение сохраняет прежний `.txt` в `<папка песни>/.history` (последние 30); «↶ Вернуть как было»
-    возвращает по шагу назад (ноты и время; название и имена файлов остаются текущими).
-- **Добавить** — поиск в USDB, YouTube-ссылки, загрузка файлов.
-- **Задачи** — очередь обработки с логом каждого шага.
-- **Плейлисты** — списки песен с перетаскиванием, «+» на плитке в библиотеке, «▶ Петь плейлист» (плеер сам переходит к следующей).
-- **Любимые исполнители** — исполнители, отмеченные ☆ в поиске; дискография по клику.
-- **Распевка** (`/warmup`) — упражнения перед пением: дыхание («ссс» с замером выдоха), сирена на трели, мычание и гамма из 5 нот, арпеджио и скачки через октаву, долгая нота (ровность), интервалы на слух, скороговорки. Эталонная нота синтезируется в браузере, каждый повтор на полтона выше в пределах твоего диапазона (пресеты или «📏 Измерить» по микрофону). С микрофоном — линия голоса поверх нот, тюнер, % попадания и сдвиг вверх/вниз в центах; итог пишется в историю. Микрофон браузер даёт только по https или на localhost — на компьютере-сервере открывай `http://localhost/warmup`. Режим «послушать → спеть» — для колонок, «вместе с эталоном» — для наушников.
-- **Очередь** — кто поёт следующим + QR-код для гостей.
-- **Настройки** — USDB-логин, модель разделения, Whisper, пути.
+## How a song becomes karaoke
 
-### Режим вечеринки
+![Song → recording → voice and backing → lyrics and notes → in the library](docs/img/pipeline.en.svg)
 
-Гости в той же Wi-Fi открывают **`http://<адрес караоке>/party`** (имя из настроек или IP компьютера;
-QR на странице «Очередь»),
-вводят имя, ищут песню, жмут «Спеть». Хост видит очередь и включает песню в плеере. Брандмауэр: слушает базовый интерпретатор
-`…\Python312\python.exe` — при первом запуске Windows спросит разрешение, разрешите для частной сети; если гости
-не подключаются, проверьте входящее правило для него в текущем профиле сети.
+### Where songs come from
 
-### PIN для управления
+The **Add** page:
 
-Без PIN любой телефон в той же Wi-Fi может открыть настройки, удалять песни и запускать задачи. «Настройки → PIN для
-управления» (4–8 цифр): гости по-прежнему выбирают и поют песни (`/party`, плеер `/play`, телефон-микрофон и `/app`,
-распевка), а библиотека, добавление и правка песен, задачи, плейлисты и настройки спрашивают PIN — один раз на
-устройстве (cookie на год; новый PIN выводит все остальные устройства). В плеере у гостя нет ✎, 🚩 и 💾. Пять неверных
-PIN подряд с одного адреса — пауза 30 с, дальше вдвое дольше. В `settings.toml` хранится только хеш (`[server] pin_hash`),
-ключ подписи cookie — `data/pin.key`. На самом компьютере-сервере по `http://localhost` PIN не спрашивается (так ходит
-приложение в трее) — забытый PIN меняется там. Независимо от PIN сервер отклоняет запросы, меняющие что-то, если они
-пришли не со страницы самого караоке (заголовок `Origin`): чужой сайт в браузере не отправит караоке форму.
+- **🔎 Find a song** — type an artist to see their whole discography album by album (or search for a song by
+  title). ▶ plays a 30-second preview so you know it is the right one; **Add** finds the recording on YouTube by
+  title and length. ☆ next to an artist adds them to your **Favorite artists**.
+- **🔎 Search USDB** — songs with ready-made notes (needs a USDB account).
+- **▶ YouTube links** — one or many at once. You can set the language and paste the lyrics if you have them.
+- **📁 Your own files** — upload mp3, flac and so on. Or drop files into the `inbox\` folder and they are processed
+  automatically (handy with a torrent client: "move to `inbox` when done").
 
-### Караоке в браузере
+### Where the lyrics and notes come from
 
-`http://<адрес караоке>/play/<id>` — плитка в библиотеке, кнопка «🎤 Петь в браузере» на странице песни, в очереди
-и у гостей. Текст идёт снизу вверх, спетые строки растворяются, текущая — крупно с подсветкой слогов;
-сверху дорожка нот (высота тона). Слайдер «Вокал» смешивает оригинал и минус (K — переключить),
-«Слова ±мс» сдвигает текст, F — на весь экран. Фон: YouTube-ролик без звука (синхронизирован с
-минусом; нужен интернет) или анимации «Сияние / Пятна / Звёзды» — по умолчанию из Настроек,
-в плеере переключается и запоминается на устройстве. Очки за попадание в ноты — когда поют в телефоны (ниже).
+Without notes there is no note lane in the player and no score. The program tries, in this order:
 
-### Телефон как микрофон (Android)
+1. **USDB** — timing made by people, the most accurate. The audio comes from the same YouTube video the notes were
+   made for.
+2. **Known lyrics fitted to the voice.** The lyrics are found automatically ([LRCLIB](https://lrclib.net), NetEase,
+   lyricshare.net) or pasted by you. Words are aligned to the separated vocals and split into syllables; UltraSinger
+   works out the pitch. The words are exact and the lines are the song's real phrases.
+3. **Recognition** (Whisper) — when the lyrics are nowhere to be found. Lower quality: words may come out wrong, and
+   then **Redo** with pasted lyrics helps.
 
-Для тех, у кого нет микшера и микрофонов: до 4 телефонов в той же Wi-Fi слушают певцов. Голос в колонки **не идёт** —
-телефон только измеряет: в плеере появляется линия голоса каждого поверх нот, в конце песни — очки (0–10000,
-лучшие результаты — на странице песни). Телефон слышит музыку из колонок и по ней сам находит все задержки
-(ТВ, Bluetooth, Wi-Fi) — калибровать ничего не нужно; поэтому музыка должна звучать из колонок, а не в наушниках.
-Телефон можно подключить и к «Распевке».
+A song's tile shows where its notes came from: **USDB**, **lyrics** (fitted lyrics), **auto** (recognition),
+**ready-made** (a folder that already had notes).
 
-Кнопка 📱 в плеере показывает QR-код на страницу `/app`: оттуда скачивается приложение Cat RaOke и подключается
-одной кнопкой. APK собирает и кладёт на сервер `tools\build_app.py` (нужны JDK 17 и Android SDK; ключ подписи —
-`android\keystore\`, свой для каждой установки, в репозиторий не попадает). iPhone пока не поддерживается.
-Сервер считает высоту голоса и синхронизацию сам (`karaoke/live`, протокол — в `karaoke/live/__init__.py`).
+### How long it takes
 
-## CLI
+On an ordinary laptop (Ryzen 5 5500U, no graphics card): a song with USDB notes takes 5–7 minutes, with automatic
+notes 10–20 minutes. The first song takes longer while the models download (≈60 MB for separation, up to 1.5 GB for
+Whisper, from 0.4 GB per language for alignment).
+
+| step | model | speed |
+|---|---|---|
+| separating voice and music | MDX-Net Inst HQ 4 (default) | ≈1.5× the song's length |
+| separating voice and music | BS-Roformer | several times slower, better quality |
+| lyrics + alignment | wav2vec2 + Whisper + UltraSinger | ≈0.8× the length |
+| recognition | Whisper `small` (default) | ≈4–6× the length; `medium` is more accurate but slower |
+
+### Jobs
+
+The **Jobs** page is the processing queue: songs are made one at a time in the background, and you can close the
+browser. Each job has a step-by-step log, **Cancel** and **Retry** (a retry reuses the finished voice separation).
+If the program is unsure of a song's language, the job stops and asks; on the job's page you can pick the language,
+paste the lyrics and press **Run again**.
+
+## When something is off: fixing a song
+
+### Flag it and redo it
+
+- **🚩** (on a tile, in the player or on the song's page) flags a song as needing a redo, with a note on what is wrong.
+  The **🚩 Needs redo** filter in the library shows only flagged songs; the flag clears itself after a successful redo.
+- **Redo** on the song's page: another recording (**🔍 Find options** lists YouTube videos with their length and marks
+  such as album version, karaoke, cover or live; ▶ plays one right on the page), your own link or file, your own
+  lyrics, the language. The song's cover is kept.
+- **✎ next to the title** fixes the artist and title (the folder and files are renamed too).
+
+### The lyrics and sync editor
+
+![The editor's Sync tab: the voice waveform, the lines on it and the list of lines with their times](docs/img/editor.en.png)
+
+The song's page → **✎ Lyrics and sync** — changes without reprocessing:
+
+- **Lyrics** — edit the words like an ordinary document: a line here is a line on screen. Words you keep keep their
+  timing and notes; new words take the time of their neighbours. A line break splits or joins lines.
+- **Sync** — the song plays (also at 75% or 50% speed). Enter at the start of a line puts it at that moment, ← → move it
+  by 0.1 s, and a line can be dragged or stretched by its edge right on the voice waveform. If everything from the
+  second verse on has drifted, tick **⇉ And all following** (or hold Shift): put the first line in place and the rest
+  follow.
+- **Re-time from text** — paste the lyrics (plain or LRC with timestamps) and the program aligns them again to the
+  song's existing vocals: a few minutes, no downloading or separating.
+
+Every save puts the previous version into a history (the last 30): **↶ Back to before…** undoes one step at a time.
+
+### Shifting all the lyrics
+
+If all the lyrics are a little early or late, use the **Lyrics** slider in the player (±1.5 s). The shift is remembered
+for the song, and 💾 writes it into the song file.
+
+## What happens by itself
+
+- **A background queue.** Add twenty songs and they are processed one by one while you sing.
+- **YouTube links are identified.** A video titled like "Song (Official Video) [HD]" on an oddly named channel gets a
+  proper artist and title, matched against the Deezer catalog.
+- **Lyrics are found** and checked to really belong to the song (against what is heard in the vocals).
+- **The song's language is detected** — from Cyrillic in the title or from the vocals themselves.
+- **Loudness is evened out** before separation: very quiet files would otherwise give a barely audible backing track.
+- **The `inbox\` folder is watched** — new files are processed automatically.
+- **The 🚩 flag clears itself** after a successful redo.
+- **A video background is found** for songs made from files, and remembered.
+- **The server comes back after a crash** and starts when you sign in to Windows.
+
+## Singing
+
+### The player
+
+A tile in the library, **Sing** on the guests' page or **🎤 Sing** in the queue opens the player. Lyrics scroll up,
+the current line is large, syllables light up as they are sung, and the note lane runs on top. While a song plays, the
+controls hide after 4 s and come back when you move the mouse or touch the screen.
+
+| Control | What it does |
+|---|---|
+| **Vocals** | 0% — a clean backing track, 100% — the original with the singer's voice |
+| **Lyrics** | shifts the lyrics against the music; 💾 writes the shift into the song file |
+| **Background** | a video or an animation, see [backgrounds](#backgrounds) |
+| **notes** | shows or hides the note lane |
+| **📱** | a QR code for a phone microphone |
+| **✎**, **🚩** | the song's page, the needs-redo flag (guests don't see them) |
+| **Aa** | text size on this screen |
+| Keys | Space — pause, ← → — ±5 s, K — vocals on/off, F — full screen |
+
+### Backgrounds
+
+- **YouTube video** — the song's video without sound, in sync with the music. For a song downloaded from YouTube it is
+  that video; for a song made from a file the program looks for the video once and remembers it. Needs the internet.
+- **Aurora**, **Blobs**, **Stars** — calm animations.
+- **Light show** — flashes to the beat.
+- **Black** — nothing to distract.
+
+The default is in **Settings → Karaoke in the browser**; a choice made in the player is remembered on that device, so
+the TV and the laptop can differ.
+
+### Library
+
+![The library: song tiles with covers, where the notes came from, the length and how many times each was sung](docs/img/library.en.png)
+
+A tile opens the player; ✎ opens the song's page (listen to the tracks, redo, delete, best scores); + adds it to a
+playlist. Sort alphabetically, by most or least sung, recently or long ago sung, newest or oldest. The **By artist**
+view groups songs, and each group has **Sing all**. Above the tiles: how many times songs were started, how many were
+sung to the end, when you last sang. **Rescan folder** picks up song folders made by other programs (such as
+usdb_syncer).
+
+### Playlists and favorite artists
+
+- **Playlists** — song lists you reorder by dragging; + on a tile adds a song. **Sing the playlist** — the player moves
+  on to the next song by itself.
+- **Favorite artists** — the ones starred ☆ in search; click one for the discography and add songs straight from it.
+
+### Warm-up
+
+The **Warm-up** page has exercises for before you sing: breathing (with a timed exhale), sirens, humming and scales,
+arpeggios and octave jumps, a long steady note, intervals by ear, tongue twisters. The reference note plays in the
+browser, each repeat a semitone higher within your range (pick a voice type or measure your range with the
+microphone). With a microphone you see your voice over the notes, a tuner and how often you hit the note; results go
+into a history, and every singer has their own settings and history.
+
+A browser's microphone works only on the server computer itself (`http://localhost/warmup`): browsers give the
+microphone only to secure sites. From any other device, connect a phone with the app: **📱 Phone as a mic**.
+
+## Guests and the PIN
+
+Without a PIN, any phone on your Wi-Fi can open the settings and delete songs. **Settings → PIN for managing**
+(4–8 digits):
+
+- **Guests need no PIN** for what they come for: choosing a song (`/party`), singing in the player, connecting a phone
+  microphone, the warm-up.
+- **The library, adding and editing songs, jobs, playlists and settings** ask for the PIN — once per device (it is
+  remembered for a year). In the player a guest has no ✎, 🚩 or 💾.
+- **On the server computer itself** at `http://localhost` no PIN is asked — change it there if you forget it.
+- A new PIN signs every other device out of managing. After 5 wrong tries there is a pause, longer each time.
+
+Even without a PIN the server refuses requests that do not come from the karaoke's own pages: another website open in
+a browser cannot change anything.
+
+## Phone as a microphone
+
+> An experimental feature: voice detection is still being tuned. In a noisy room the phone may mistake the music for
+> a voice.
+
+**Installing the app.** In the player press 📱 and scan the QR code: the `/app` page opens. Tap **Download the
+Cat RaOke app for Android**, then **Connect the phone** — the app gets the server's address by itself. Set a name in
+the app: the singer appears under it on screen, and their best scores are kept separately. iPhone is not supported
+yet.
+
+There is no prebuilt APK in the repository — build it once with `.venv\Scripts\python tools\build_app.py` (needs JDK
+17 and the Android SDK). The first build creates a signing key in `android\keystore\`; keep it safe: without it, phones
+can only get an update after uninstalling the old app.
+
+**How it works.** The phone streams its sound to the server over Wi-Fi. The server finds the pitch of the voice and,
+from the music the phone hears through the speakers, every delay on the way (Wi-Fi, TV, Bluetooth). On screen each
+singer's voice is drawn over the notes, with a score (0–10,000) and ratings such as "Perfect!"; at the end of the song
+there are results. Best scores are on the song's page and on the Warm-up page. Up to 4 singers, each in their own
+colour.
+
+**Tips.** The music must play from speakers: in headphones the phone cannot hear it and cannot sync. Hold the phone
+like a microphone, close to your mouth. The phone does not amplify your voice — it is not a PA system.
+
+To test without a phone, `tools\virtual_phone.py` plays a singing phone (see the top of the file).
+
+## Interface language
+
+English and Russian are available; translations live in `karaoke/i18n/locales/<code>/`.
+
+- **The Aa button → Язык · Language** — the language of this browser only. **Auto** follows the default language.
+- **Settings → Default interface language** — for every device set to Auto, and for the tray app. **As the device's
+  browser** lets every device use its browser's language.
+- **Settings → Processing → Song language for auto-notes** is not the interface language but the language that is
+  sung. Usually not needed: it is detected automatically.
+- **The phone app** follows the system language.
+
+A new language: copy `locales/en`, translate the values, and `python -m karaoke.i18n` shows what is missing (details
+in `karaoke/i18n/README.md`). The interface's source language is Russian.
+
+## Under the hood
+
+<details>
+<summary><b>The song format</b></summary>
+
+Every song is a folder in the UltraStar 1.1.0 format, which other karaoke programs understand too:
+
+```
+songs/Artist - Title/
+  Artist - Title.txt          notes and lyrics; #AUDIO / #VOCALS / #INSTRUMENTAL / #COVER
+  Artist - Title.mp3          the original
+  Artist - Title [VOC].mp3    the voice only
+  Artist - Title [INSTR].mp3  the backing track
+  Artist - Title [CO].jpg     the cover
+  .history/                   earlier versions of the .txt after edits in the editor
+```
+
+Voice separation uses UVR models (MDX-Net, BS-Roformer, Demucs) through `python-audio-separator`. Before separation
+the loudness is brought to −14 LUFS with a single linear gain (peaks no higher than −1 dBTP, no compression).
+**Settings → Processing** can mix a quiet guide vocal into the backing track.
+
+</details>
+
+<details>
+<summary><b>The tray app, autostart, address and port</b></summary>
+
+- `install_autostart.ps1` registers the "Karaoke server" scheduled task (at sign-in: `serve_hidden.ps1` →
+  `python -m karaoke control`) and creates the shortcuts. The app starts the web server and restarts it if it crashes;
+  if the app itself crashes, `serve_hidden.ps1` restarts it after 5 s. To remove autostart:
+  `Unregister-ScheduledTask -TaskName "Karaoke server" -Confirm:$false`.
+- The icon's menu: status, "Online: N, singing: M", the address for the TV (click to copy), open the panel or the
+  site, start / restart / stop the server (asks first while a song is being processed), quit — stop everything.
+- Without the tray: `.venv\Scripts\python -m karaoke serve` (just the server) or `start.bat` (the app in a console).
+- The app has its own API at `http://127.0.0.1:8090` (from this computer only): `/api/state`,
+  `/api/server/{start|stop|restart}`, `/api/show`.
+- Address and port: **Settings → Server address** (`[server] public_url`, `port` in `settings.toml`). The server
+  listens on all of the computer's addresses, so `http://<computer's IP>[:port]` always works; the name is an optional
+  entry in the router. QR codes for phones point to the IP: phones with "private DNS" don't see the router's names.
+- Logs: `work\serve.log` (events), `work\serve.err.log` (the server), `work\control.err.log` (the app).
+
+</details>
+
+<details>
+<summary><b>Command line</b></summary>
 
 ```
 .venv\Scripts\python -m karaoke prepare --usdb 1234
 .venv\Scripts\python -m karaoke prepare --url https://youtu.be/... [--notes auto|prefer_usdb|usdb_only]
 .venv\Scripts\python -m karaoke prepare --file "D:\music\Artist - Title.mp3" [--artist ..] [--title ..]
 .venv\Scripts\python -m karaoke usdb-search --artist Queen --title Bohemian
-.venv\Scripts\python -m karaoke control [--no-tray] [--open] [--no-server]   # приложение в трее (запускает задача)
-.venv\Scripts\python -m karaoke open      # ярлык «Cat RaOke»: открыть панель, при необходимости сначала запустить
+.venv\Scripts\python -m karaoke control [--no-tray] [--open] [--no-server]
+.venv\Scripts\python -m karaoke open      # what the "Cat RaOke" shortcut does
 .venv\Scripts\python -m pytest
 ```
 
-## Время обработки (Ryzen 5 5500U, без GPU)
+</details>
 
-| шаг | модель | скорость |
-|---|---|---|
-| разделение вокала | MDX-Net Inst HQ 4 (по умолчанию) | ≈1.5× длительности песни (4 мин → ~6 мин) |
-| разделение вокала | BS-Roformer | в несколько раз медленнее, качество выше |
-| автоноты | UltraSinger + Whisper `tiny` | ≈2.5× длительности (включая pitch) |
-| автоноты | Whisper `small` (по умолчанию) | ≈4–6× длительности; `medium` точнее, но заметно дольше |
-| текст + выравнивание | wav2vec2 + Whisper-якоря + re-pitch | ≈0.8× длительности (4:44 → 3.6 мин) |
+<details>
+<summary><b>The sung language for auto-notes</b></summary>
 
-Песня с USDB: только разделение → 5–7 минут. С автонотами: 10–20 минут. Первый запуск дольше
-(скачиваются модели: ~60 МБ MDX-Net, Whisper до 1.5 ГБ, wav2vec2 360 МБ).
+Whisper has to know the song's language: with the wrong one the words come out as gibberish, and an alignment model
+(0.4–3.8 GB per language) is downloaded for nothing. The order: the language given when adding or redoing the song →
+`[pipeline] language` in the settings → Cyrillic in the artist or title → a Whisper vote over the three loudest
+30-second stretches of the vocals. Below 40% confidence the job stops and asks for the language.
 
-## Структура
+Why Whisper and not NVIDIA Nemotron/Parakeet (faster on a CPU): on singing they lose whole phrases — on separated
+vocals Nemotron missed ≈18 s out of 60, while Whisper `small` caught almost everything.
+
+</details>
+
+<details>
+<summary><b>Code layout</b></summary>
 
 ```
 karaoke/
-  config.py          settings.toml + дефолты
-  db.py              SQLite: songs, jobs, party_queue
-  ultrastar.py       парсер/писатель UltraStar .txt
-  lyrics_edit.py     ручная правка слов и времени строк, история версий (.history)
-  pipeline/
-    prepare.py       оркестрация: acquire → separate → notes → assemble
-    fetch.py         yt-dlp, импорт файлов, ffprobe, обложки
-    usdb.py          клиент USDB (login, search, gettxt)
-    separate.py      audio-separator
-    transcribe.py    UltraSinger (subprocess в своём venv)
-    assemble.py      сборка папки песни + .txt
-    realign.py       «Заново по тексту»: новое время слов по готовому вокалу песни
-    worker.py        фоновый воркер + наблюдатель inbox/
-  web/               FastAPI + Jinja2 + htmx; presence.py — кто подключён (/api/hb, /api/clients); pin.py — PIN для управления
-  i18n/              языки интерфейса: пакеты locales/<код>/ (сейчас ru, en), _() / plural(); README.md там же
-  control/           приложение в трее (отдельный процесс) + его API 127.0.0.1:8090
-    tray.py          запуск приложения, значок (кот + точка состояния), ярлык «Cat RaOke» (open)
-    qtui.py          окно панели и значок в трее (PySide6 / Qt)
-    addresses.py     адреса для ТВ и телефонов (имя из public_url, IP компьютера)
-    app.py           FastAPI: API панели (+ /api/show), страниц нет
-    supervisor.py    запуск / остановка / перезапуск веб-сервера (дочерний процесс)
-  live/              телефоны как микрофоны: высота голоса, синхронизация по музыке, /ws/phone, /ws/stage
-android/             приложение «Cat RaOke» для телефона (Kotlin); android/keystore/ — ключ подписи (не в git)
-tools/               build_app.py — собрать APK и выложить на /app; virtual_phone.py — проверка без телефона
-branding/            логотип и значок Cat RaOke (gpt-image-2.6-sunburst, промпты рядом);
-                     make_assets.py — из них все картинки: сайт, трей, ярлыки, Android
-songs/  inbox/  work/  data/  tools/UltraSinger/   (не в git)
+  config.py          settings.toml + defaults
+  db.py              SQLite: songs, jobs, queue, statistics
+  ultrastar.py       reading and writing UltraStar .txt
+  lyrics_edit.py     editing words and line timing, version history
+  pipeline/          processing: prepare (orchestration), fetch (yt-dlp, files), usdb, separate, transcribe
+                     (UltraSinger), assemble, realign (re-time from text), worker (the queue and the inbox folder)
+  web/               the site: FastAPI + Jinja2 + htmx; presence.py — who is connected; pin.py — the PIN
+  live/              phone microphones: voice pitch, sync by the music, /ws/phone, /ws/stage
+  control/           the tray app (Qt) and its API on 127.0.0.1:8090
+  i18n/              interface languages
+android/             the phone app (Kotlin); android/keystore/ — the signing key (not in git)
+tools/               build_app.py — build the APK; virtual_phone.py — test without a phone;
+                     readme_screens.py — the README's screenshots, taken on a demo library
+docs/                the README's pictures; diagrams.py draws the diagrams
+branding/            the logo and icon; make_assets.py makes every picture from them
 ```
 
-## Язык интерфейса
+</details>
 
-Интерфейс написан по-русски, другие языки — пакеты в `karaoke/i18n/locales/<код>/` (сейчас английский). В настройках
-три пункта со словом «язык», и это разные вещи:
+<details>
+<summary><b>Known limitations</b></summary>
 
-- **«Оформление» → «Язык · Language»** (то же в кнопке «Aa» вверху любой страницы) — язык интерфейса только в этом
-  браузере (cookie `lang`); «Авто» — без своего выбора, берётся язык по умолчанию.
-- **«Язык интерфейса по умолчанию»** (`[ui] language`) — для всех устройств, где в «Язык · Language» стоит «Авто», и
-  для приложения в трее (оно подхватывает смену сразу, без перезапуска). «Как в браузере устройства» — каждое
-  устройство берёт язык своего браузера, приложение в трее — язык Windows. Сообщения задач — на этом же языке.
-- **«Обработка» → «Язык песен для автонот (Whisper)»** (`[pipeline] language`) — не язык интерфейса, а язык, на
-  котором поют; см. «Язык вокала» ниже.
+- Windows only.
+- USDB notes with *your own* mp3 (not the YouTube recording from USDB) are not supported: the timing would drift.
+  If a song in USDB has no YouTube link, use automatic notes.
+- Videos are not downloaded: only audio and the cover (the video background streams from YouTube).
+- Cancelling a running job stops UltraSinger and ffmpeg at once; voice separation finishes its current step.
+- It installs from the source folder (`pip install -e`): the data lives next to the code.
 
-Приложение для
-телефона берёт язык системы (английский, если для него нет перевода). Новый язык: скопировать `locales/en`, перевести
-значения, `python -m karaoke.i18n` покажет, чего не хватает (подробно — `karaoke/i18n/README.md`).
+</details>
 
-## Язык вокала (автоноты)
+## License
 
-Whisper должен знать язык песни: при неверном языке текст выходит мусором и скачивается ненужная
-модель выравнивания (по 0.4–3.8 ГБ на язык). Порядок выбора:
+[MIT](LICENSE). Third-party components and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
-1. язык, указанный при добавлении песни / в «Переделать» / на странице задачи;
-2. `[pipeline] language` в settings.toml, если задан;
-3. кириллица в исполнителе/названии → `ru`;
-4. голосование Whisper по трём самым громким 30-секундным окнам вокала (первые 30 с часто тишина);
-   при уверенности < 40 % задача останавливается с просьбой указать язык (страница задачи → «Язык» → «Запустить заново»).
-
-Модель выравнивания (wav2vec2) скачивается один раз на язык: en 360 МБ, ru/es ~1.2 ГБ.
-
-Почему Whisper, а не NVIDIA Nemotron/Parakeet (речевые модели, быстрее на CPU): на пении они теряют
-целые фразы — проверено на отделённом вокале (Nemotron пропустил ~18 с из 60, Whisper `small`
-распознал почти всё). Стриминг для караоке не нужен.
-
-## Известные ограничения
-
-- USDB-ноты + *свой* mp3 (не YouTube-дорожка из тега) не поддерживаются: `#GAP` разъедется.
-  Если у песни в USDB нет ссылки на YouTube — используйте автоноты.
-- Отмена работающей задачи убивает UltraSinger/ffmpeg сразу; разделение вокала (in-process) дорабатывает текущий шаг.
-- Повтор упавшей задачи переиспользует уже готовое разделение вокала (`work/job-N/stems`).
-- Видео к песням не скачивается (только аудио + обложка).
-- Автоноты: UltraSinger ищет метаданные в MusicBrainz и иногда «переименовывает» песню —
-  мы это игнорируем и берём имя из тегов/ввода, но год/жанр не заполняются.
+Cat RaOke is a tool for personal use. Songs, lyrics and notes belong to their authors; following the terms of YouTube,
+USDB and lyrics sites and respecting music copyright is up to you.
