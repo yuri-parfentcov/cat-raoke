@@ -148,6 +148,9 @@ uv pip install --index-url https://download.pytorch.org/whl/cpu torch torchvisio
 cd ..\..
 
 copy settings.example.toml settings.toml
+# the app for phone microphones (optional): the /app page offers it to phones
+md -Force data\app
+iwr https://github.com/yuri-parfentcov/cat-raoke/releases/latest/download/karaoke-mic.apk -OutFile data\app\karaoke-mic.apk
 powershell -ExecutionPolicy Bypass -File install_autostart.ps1   # start with Windows, "Cat RaOke" shortcut
 ```
 
@@ -354,9 +357,11 @@ Cat RaOke app for Android**, then **Connect the phone** — the app gets the ser
 the app: the singer appears under it on screen, and their best scores are kept separately. iPhone is not supported
 yet.
 
-There is no prebuilt APK in the repository — build it once with `.venv\Scripts\python tools\build_app.py` (needs JDK
-17 and the Android SDK). The first build creates a signing key in `android\keystore\`; keep it safe: without it, phones
-can only get an update after uninstalling the old app.
+**Getting the app.** Download `karaoke-mic.apk` from the [latest release](https://github.com/yuri-parfentcov/cat-raoke/releases/latest) into the `data\app\` folder (the
+command is in the [installation steps](#steps)) and the `/app` page offers it to phones. Android 7.0 or newer.
+You can also build the app yourself: `.venv\Scripts\python tools\build_app.py` (needs JDK 17 and the Android SDK) puts
+the APK in place. Your own build is signed with your own key (made on the first build in `android\keystore\`; keep
+it), so it cannot be installed over the app from the release: uninstall that one on the phone first.
 
 **How it works.** The phone streams its sound to the server over Wi-Fi. The server finds the pitch of the voice and,
 from the music the phone hears through the speakers, every delay on the way (Wi-Fi, TV, Bluetooth). On screen each
