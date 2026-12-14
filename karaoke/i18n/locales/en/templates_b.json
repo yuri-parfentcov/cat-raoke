@@ -240,5 +240,25 @@
   "В любимые исполнители": "Add to favorite artists",
 
   "На переделку: {note} — нажмите, чтобы снять пометку": "Needs redo: {note} — click to clear",
-  "На переделку — нажмите, чтобы снять пометку": "Needs redo — click to clear"
+  "На переделку — нажмите, чтобы снять пометку": "Needs redo — click to clear",
+  "Стереть": "Erase",
+  "Войти": "Enter",
+  "PIN": "PIN",
+  "Пришли петь? PIN не нужен: <a href=\"/party\">выбрать песню</a>.": "Here to sing? No PIN needed: <a href=\"/party\">choose a song</a>.",
+  "🔒 Введите PIN": "🔒 Enter the PIN",
+  "Управление караоке закрыто PIN-кодом: библиотека, добавление и удаление песен, настройки. Устройство запомнит PIN на год.": "Managing the karaoke is behind a PIN: the library, adding and deleting songs, settings. This device will remember the PIN for a year.",
+  "Слишком много неверных попыток — подождите {n} с и обновите страницу.": "Too many wrong tries — wait {n} s and reload the page.",
+  "PIN для управления": "PIN for managing",
+  "задан": "set",
+  "не задан": "not set",
+  "PIN задан. Это устройство его запомнило, остальные спросят PIN при входе в управление.": "The PIN is set. This device remembers it; the others will ask for it when they open a host page.",
+  "PIN убран: управление снова открыто всем в Wi-Fi.": "The PIN is removed: managing is open again to everyone on the Wi-Fi.",
+  "PIN не сохранён: {err}": "PIN not saved: {err}",
+  "Без PIN любой телефон в вашей Wi-Fi может открыть настройки и удалять песни. С PIN гости только выбирают и поют песни (страница гостей, плеер, телефон-микрофон, распевка), а библиотека, добавление и правка песен, задачи и настройки спрашивают PIN — один раз на каждом устройстве. На самом компьютере-сервере по адресу http://localhost PIN не нужен: там его можно сменить, если забыли.": "Without a PIN any phone on your Wi-Fi can open the settings and delete songs. With a PIN guests only choose and sing songs (the guests' page, the player, the phone as a microphone, the warm-up), while the library, adding and editing songs, jobs and settings ask for the PIN — once on each device. On the server computer itself at http://localhost no PIN is needed: change it there if it is forgotten.",
+  "Новый PIN, 4–8 цифр": "New PIN, 4–8 digits",
+  "Сменить PIN": "Change the PIN",
+  "Задать PIN": "Set a PIN",
+  "Убрать PIN": "Remove the PIN",
+  "Выйти на этом устройстве": "Sign out on this device",
+  "Новый PIN выводит из управления все остальные устройства.": "A new PIN signs every other device out of managing."
 }

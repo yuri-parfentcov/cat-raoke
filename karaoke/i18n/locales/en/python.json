@@ -159,5 +159,11 @@
   "сервер отвечает": "server responding",
   "подхвачен уже работающий сервер (PID {pid})": "took over the server already running (PID {pid})",
   "лишняя копия сервера (PID {pid}) остановлена": "an extra copy of the server (PID {pid}) was stopped",
-  "ошибка супервизора: {e}": "supervisor error: {e}"
+  "ошибка супервизора: {e}": "supervisor error: {e}",
+  "Запрос пришёл не со страницы караоке — отклонён.": "The request did not come from a karaoke page — refused.",
+  "Нужен PIN": "PIN needed",
+  "Нужен PIN — введите его на странице караоке.": "PIN needed — enter it on a karaoke page.",
+  "Неверный PIN.": "Wrong PIN.",
+  "PIN — от 4 до 8 цифр.": "The PIN is 4 to 8 digits.",
+  "PIN и повтор не совпадают.": "The PIN and its repeat differ."
 }

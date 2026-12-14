@@ -29,6 +29,7 @@ from ..pipeline.transcribe import ultrasinger_available
 from ..pipeline.usdb import UsdbClient, UsdbLoginError
 from ..pipeline.worker import InboxWatcher, Worker
 from . import presence
+from . import pin as _pin   # the PIN for managing: guests choose and sing without it
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
@@ -83,6 +84,7 @@ def asset(name: str) -> str:
 
 
 templates.env.globals["asset"] = asset
+templates.env.globals["can_manage"] = _pin.can_manage   # the host's buttons are not shown to guests
 
 # translated where shown (settings_page)
 PLAYER_BACKGROUNDS = [("video", N_("YouTube-ролик: исходный или найденный клип (без звука)")), ("aurora", N_("Сияние")),
@@ -137,8 +139,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Karaoke", lifespan=lifespan)
+app.add_middleware(_pin.PinMiddleware)       # runs last of the three: knows the language, sees every request
 app.add_middleware(presence.PresenceMiddleware)
 app.add_middleware(i18n.LanguageMiddleware)  # the last added runs first: the language is known everywhere
+app.include_router(_pin.router)
 app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
 from . import playlists as _playlists  # noqa: E402  (needs `app`/`render` to exist)
@@ -1101,12 +1105,14 @@ def jobs_clear():
 # --- settings -----------------------------------------------------------------
 
 @app.get("/settings", response_class=HTMLResponse)
-def settings_page(request: Request, saved: int = 0, err: str = "", restarted: int = 0):
+def settings_page(request: Request, saved: int = 0, err: str = "", restarted: int = 0, pin: str = "",
+                  pin_err: str = ""):
     settings = load_settings()
     return render(request, "settings.html", models=[(m, _(d)) for m, d in SEPARATION_MODELS],
                   whisper_models=WHISPER_MODELS, backgrounds=[(c, _(n)) for c, n in PLAYER_BACKGROUNDS],
                   saved=saved, err=err, restarted=restarted, running_port=running_port(request), root=ROOT,
-                  ultrasinger_ok=ultrasinger_available(settings))
+                  ultrasinger_ok=ultrasinger_available(settings), pin_set=bool(_pin.current_hash()), pin_done=pin,
+                  pin_err=pin_err)
 
 
 def _tray(method: str, path: str, timeout: float = 2.0) -> dict | None:

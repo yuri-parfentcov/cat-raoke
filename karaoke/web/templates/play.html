@@ -27,7 +27,7 @@
   <span class="title">{{ song.artist }} — {{ song.title }}</span>
   <label>{{ _("Вокал") }} <input type="range" id="vocal" min="0" max="100" value="0"> <span id="vocalv">0%</span></label>
   <label title="{{ _('Сдвиг слов, мс: вправо — раньше, влево — позже. Запоминается для этой песни.') }}">{{ _("Слова") }} <input type="range" id="offset" min="-1500" max="1500" step="50" value="{{ song.lyric_offset or 0 }}"> <span id="offsetv">{{ song.lyric_offset or 0 }}</span>
-    <button class="btn small" id="offset-apply" type="button" title="{{ _('Записать сдвиг в файл песни (#GAP) насовсем') }}">💾</button></label>
+    <button class="btn small" id="offset-apply" type="button"{% if not can_manage(request) %} style="display:none"{% endif %} title="{{ _('Записать сдвиг в файл песни (#GAP) насовсем') }}">💾</button></label>
   <label>{{ _("Фон") }} <select id="bgsel">
     <option value="video" {% if not video_id %}disabled{% endif %}>{{ _("YouTube-ролик") }}</option>
     <option value="aurora">{{ _("Сияние") }}</option>
@@ -38,10 +38,10 @@
   </select></label>
   <label><input type="checkbox" id="shownotes" checked> {{ _("ноты") }}</label>
   <button class="btn small" id="phonebtn" type="button" title="{{ _('Подключить телефон как микрофон: линия голоса над нотами и очки') }}">📱</button>
-  <a class="btn small" href="/songs/{{ song.id }}" title="{{ _('Редактировать: переделать, удалить, прослушать дорожки') }}">✎</a>
-  <button class="btn small flagbtn{% if song.needs_redo %} on{% endif %}" id="flagbtn" type="button"
+  <a class="btn small" href="/songs/{{ song.id }}"{% if not can_manage(request) %} style="display:none"{% endif %} title="{{ _('Редактировать: переделать, удалить, прослушать дорожки') }}">✎</a>
+  <button class="btn small flagbtn{% if song.needs_redo %} on{% endif %}" id="flagbtn" type="button"{% if not can_manage(request) %} style="display:none"{% endif %}
           title="{% if song.needs_redo %}{{ _('Помечена на переделку — нажмите, чтобы снять') }}{% else %}{{ _('Пометить: нужно переделать') }}{% endif %}">🚩</button>
-  <input type="text" id="flagnote" class="flagnote" maxlength="200" value="{{ song.redo_note or '' }}"
+  <input type="text" id="flagnote" class="flagnote"{% if not can_manage(request) %} style="display:none"{% endif %} maxlength="200" value="{{ song.redo_note or '' }}"
          placeholder="{{ _('что не так? Enter — сохранить') }}" {% if not song.needs_redo %}hidden{% endif %}>
   <span class="look"><button class="btn small look-btn" type="button" title="{{ _('Размер текста и слов песни') }}" aria-expanded="false">Aa</button><div class="look-pop card" data-look="stage" hidden></div></span>
   <button class="btn small" id="fs" type="button">⛶</button>

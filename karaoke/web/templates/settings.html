@@ -19,6 +19,26 @@
   <h2 style="margin-top:0">{{ _("Оформление") }}</h2>
   <div data-look></div>
 </div>
+<div class="card" id="pin">
+  <h2 style="margin-top:0">{{ _("PIN для управления") }}
+    {% if pin_set %}<span class="badge ok">{{ _("задан") }}</span>{% else %}<span class="badge err">{{ _("не задан") }}</span>{% endif %}</h2>
+  {% if pin_done == "on" %}<div class="note ok">{{ _("PIN задан. Это устройство его запомнило, остальные спросят PIN при входе в управление.") }}</div>{% endif %}
+  {% if pin_done == "off" %}<div class="note ok">{{ _("PIN убран: управление снова открыто всем в Wi-Fi.") }}</div>{% endif %}
+  {% if pin_err %}<div class="note warn">{{ _("PIN не сохранён: {err}", err=pin_err) }}</div>{% endif %}
+  <p class="muted" style="font-size:.867rem">{{ _("Без PIN любой телефон в вашей Wi-Fi может открыть настройки и удалять песни. С PIN гости только выбирают и поют песни (страница гостей, плеер, телефон-микрофон, распевка), а библиотека, добавление и правка песен, задачи и настройки спрашивают PIN — один раз на каждом устройстве. На самом компьютере-сервере по адресу http://localhost PIN не нужен: там его можно сменить, если забыли.") }}</p>
+  <form method="post" action="/settings/pin" class="row" style="align-items:flex-end">
+    <div><label>{{ _("Новый PIN, 4–8 цифр") }}</label><input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="new-password"></div>
+    <div><label>{{ _("Ещё раз") }}</label><input type="password" name="pin2" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="new-password"></div>
+    <div><button class="btn primary">{% if pin_set %}{{ _("Сменить PIN") }}{% else %}{{ _("Задать PIN") }}{% endif %}</button></div>
+  </form>
+  {% if pin_set %}
+  <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center">
+    <form method="post" action="/settings/pin"><input type="hidden" name="remove" value="1"><button class="btn">{{ _("Убрать PIN") }}</button></form>
+    <form method="post" action="/pin/forget"><button class="btn">{{ _("Выйти на этом устройстве") }}</button></form>
+    <span class="muted" style="font-size:.867rem">{{ _("Новый PIN выводит из управления все остальные устройства.") }}</span>
+  </div>
+  {% endif %}
+</div>
 <form method="post" action="/settings">
   <div class="card">
     <h2 style="margin-top:0">{{ _("Язык интерфейса по умолчанию") }}</h2>

@@ -231,3 +231,10 @@ body.party main { max-width: 640px; padding: 14px; }
 .look-hint { margin-top: 6px; font-size: .8rem; color: var(--muted); max-width: 48ch; }
 .look-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .look-note { margin-top: 12px; font-size: .8rem; color: var(--muted); max-width: 48ch; }
+/* the PIN page (pin.html): a keypad for the TV remote and phones */
+.pin-card { max-width: 360px; margin: 30px auto; text-align: center; }
+.pin-card h1 { margin-top: 0; }
+.pin-input { font-size: 1.6rem; text-align: center; letter-spacing: .4em; margin: 6px 0 12px; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pin-pad .btn { font-size: 1.4rem; padding: 14px 0; }
+.pin-guest { margin-top: 16px; font-size: .867rem; }
