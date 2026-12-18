@@ -266,5 +266,18 @@
   "Песни распространяются под свободными лицензиями Creative Commons (только некоммерческое использование); условия — в файле LICENSE.md в папке каждой песни.": "The songs are shared under free Creative Commons licenses (non-commercial use only); the terms are in LICENSE.md in each song's folder.",
   "Скачать песни-примеры ({mb} МБ)": "Download the example songs ({mb} MB)",
   "Скачиваю с GitHub…": "Downloading from GitHub…",
-  "Песни-примеры добавлены: {n}. Нажмите ▶ на плитке, чтобы спеть.": "Example songs added: {n}. Press ▶ on a tile to sing."
+  "Песни-примеры добавлены: {n}. Нажмите ▶ на плитке, чтобы спеть.": "Example songs added: {n}. Press ▶ on a tile to sing.",
+  "Реакции на экран караоке": "Reactions on the karaoke screen",
+  "На экран:": "On screen:",
+  "Сердечко": "Heart",
+  "Аплодисменты: на экране звучат овации": "Applause: an ovation sounds on the screen",
+  "Огонь!": "Fire!",
+  "Смешно": "Funny",
+  "Вау": "Wow",
+  "Не нравится": "Not for me",
+  "Овации: зрители трясут телефоны": "Ovation: the audience shakes their phones",
+  "Оцените, как спели": "Rate the performance",
+  "Оценка от 1 до 5": "A rating from 1 to 5",
+  "Спасибо! Можно передумать": "Thanks! You can still change it",
+  "Оценка зала: {avg} ★": "The room's rating: {avg} ★"
 }

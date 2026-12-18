@@ -1,0 +1,51 @@
+/* Охота (templates/hunt.html, static/hunt.js): the field over the whole screen; the crates' stickers and the
+   crosshairs on a canvas above everything (#huTop): nothing may cover a sticker. */
+body.hunt { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: #0d0f14; color: #e8eaf0; }
+.hu-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #1b1e27; border-bottom: 1px solid #2a2e3a; flex-wrap: wrap; }
+.hu-title { font-weight: 800; font-size: 1.15rem; }
+.hu-round { color: #c9ccd6; font-size: .95rem; font-weight: 700; }
+.hu-sp { flex: 1; }
+.hu-bar label { font-size: .9rem; color: #c9ccd6; white-space: nowrap; }
+.hu-bar select { margin-left: 4px; width: auto; }
+.hu-bar .btn.hu-stop { background: #3a1f28; border-color: #ff5c8a; color: #ffd0dc; }
+.hu-field { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#huCanvas, #huTop { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#huTop { pointer-events: none; z-index: 5; }
+
+.hu-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
+.hu-over[hidden] { display: none; }
+.hu-card { pointer-events: auto; background: rgba(27, 30, 39, .94); border: 1px solid #2a2e3a; border-radius: 16px; padding: 16px 24px;
+  max-width: min(760px, 56vw); max-height: 52vh; overflow: auto; box-sizing: border-box; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); font-size: clamp(13px, 1.7vh, 17px); }
+.hu-card h2 { margin: 0 0 8px; }
+.hu-card ol { margin: 0 0 10px; padding-left: 1.3em; }
+.hu-card li { margin: 4px 0; }
+.hu-join { display: flex; gap: 14px; align-items: center; margin: 8px 0; }
+.hu-join img { width: 96px; height: 96px; background: #fff; border-radius: 8px; flex: none; }
+.hu-url { font-family: monospace; color: #f5b942; word-break: break-all; }
+.hu-who { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.hu-chip { border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: .9em; background: rgba(255, 255, 255, .08); }
+.hu-chip .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: 5px; }
+.hu-chip .warn { color: #f5b942; font-weight: 600; margin-left: 4px; }
+.hu-chip .ok { color: #3ccf7a; font-weight: 600; margin-left: 4px; }
+.hu-hint { color: #8b90a0; font-size: .9em; }
+.hu-count { font-size: 22vh; font-weight: 900; color: #fff; text-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
+.hu-card table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; }
+.hu-card td { padding: 5px 8px; border-bottom: 1px solid #2a2e3a; }
+.hu-card td.t { text-align: right; color: #c9ccd6; white-space: nowrap; }
+.hu-card .dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: 6px; }
+.hu-res .btn { margin-right: 8px; }
+.hu-banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
+  font-size: clamp(28px, 7vh, 80px); font-weight: 900; color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, .6); white-space: nowrap; }
+.hu-banner[hidden] { display: none; }
+
+/* the players: a row on the grass, between the crates (hunt.js places it) */
+.hu-players { position: absolute; bottom: 1.2%; z-index: 4; display: flex; justify-content: center; gap: 1%; pointer-events: none;
+  font-size: clamp(11px, 1.9vh, 20px); }
+.hu-p { background: rgba(15, 18, 25, .78); border-radius: .6em; padding: .3em .7em; min-width: 7em; border-top: .25em solid #888; }
+.hu-p .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 10em; }
+.hu-p .sc { font-size: 1.5em; font-weight: 900; line-height: 1.1; }
+.hu-p .am { letter-spacing: .1em; white-space: nowrap; }
+.hu-p .am i { display: inline-block; width: .45em; height: 1em; border-radius: .2em .2em .1em .1em; background: #f5b942; margin-right: .15em; vertical-align: -.1em; }
+.hu-p .am i.x { background: #3a3f4d; }
+.hu-p .st { color: #f5b942; font-size: .8em; white-space: nowrap; min-height: 1.2em; }
+.hu-p.gone { opacity: .45; }

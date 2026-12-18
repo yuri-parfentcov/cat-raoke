@@ -57,7 +57,7 @@
   "поёт: {title}": "singing: {title}",
   "песня: {title}": "song: {title}",
   "Микрофон {n}": "Mic {n}",
-  "уже подключено {n} микрофона — отключите один": "{n} mics are already connected — disconnect one",
+  "уже подключено {n} микрофона — отключите один или подключитесь зрителем": "{n} microphones are already connected: disconnect one or connect as a spectator",
   "нет звука песни": "no audio for the song",
   "неверное приветствие": "invalid hello message",
   "обновите приложение: другая версия протокола": "update the app: a different protocol version",
@@ -168,5 +168,7 @@
   "PIN и повтор не совпадают.": "The PIN and its repeat differ.",
   "архив с примерами больше ожидаемого — скачивание прервано": "the example archive is larger than expected — download stopped",
   "не удалось скачать песни-примеры: {error}": "could not download the example songs: {error}",
-  "скачанный архив с примерами повреждён": "the downloaded example archive is damaged"
+  "скачанный архив с примерами повреждён": "the downloaded example archive is damaged",
+  "Зритель {n}": "Spectator {n}",
+  "уже подключено {n} зрителей — больше экрану не показать": "{n} spectators are already connected: the screen can't show more"
 }

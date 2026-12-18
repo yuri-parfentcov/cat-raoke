@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The spectator's screen (FanActivity), upright: who you are, the reactions, three things to do with the phone
+     (a shaker, a lighter, applause by shaking) and the big picture of the one going on. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fan_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A0C14"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/fan_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#E8EAF0"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <include
+        layout="@layout/reacts_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/fan_shaker"
+            style="@style/FanMode"
+            android:text="@string/fan_shaker" />
+
+        <TextView
+            android:id="@+id/fan_lighter"
+            style="@style/FanMode"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:text="@string/fan_lighter" />
+
+        <TextView
+            android:id="@+id/fan_cheer"
+            style="@style/FanMode"
+            android:text="@string/fan_cheer" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="16dp"
+        android:layout_weight="1">
+
+        <TextView
+            android:id="@+id/fan_big"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textSize="140sp" />
+
+        <ProgressBar
+            android:id="@+id/fan_level"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progressTint="#FFD166"
+            android:visibility="invisible" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/fan_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:lineSpacingExtra="3dp"
+        android:minLines="3"
+        android:textColor="#C8CBD6"
+        android:textSize="16sp" />
+
+    <!-- a game open on the karaoke screen: play it (the phone takes a player's place for it) -->
+    <Button
+        android:id="@+id/fan_game"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="8dp"
+        android:backgroundTint="#2E8B57"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:visibility="gone" />
+</LinearLayout>

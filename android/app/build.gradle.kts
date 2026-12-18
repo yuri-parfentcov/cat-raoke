@@ -22,8 +22,8 @@ android {
         applicationId = "karaoke.mic"
         minSdk = 24
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 27
+        versionName = "3.6"
     }
 
     signingConfigs {

@@ -1,0 +1,9 @@
+A sprite for a 2D game: the cat from the reference image — exactly the same character as in the reference image: a cream-white cat with hot-pink patches on the head and back, pink ear insides, pink whisker marks on the cheeks, a pink-and-white striped tail, a violet collar with a pink star. No microphone, no music notes, no text, no letters.
+
+Pose: the cat is the race judge at the start. It stands on its hind legs facing the viewer, one front paw raised high above its head waving a black-and-white checkered racing flag on a short wooden stick, the other paw cupped at its mouth as if shouting "Go!", mouth open, eyes bright and excited, tail up. The whole cat and the whole flag are visible, centered, filling about 85% of the picture's height.
+
+Same flat vector style as the reference: bold simple shapes, thick near-black outlines, palette hot pink #FF4D8D, electric violet #7C5CFF, warm white #FFF8F0, near-black #12141A, at most one soft highlight per shape. Transparent background: no glow, no ground, no shadow, no frame.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1024x1024

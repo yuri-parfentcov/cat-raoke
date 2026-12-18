@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="{{ lang() }}" data-stage>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ _("Охота") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('hunt.css') }}">
+</head>
+<body class="hunt" data-stickers='{{ stickers|tojson }}'>
+<div class="hu-bar">
+  <a class="btn small" href="/" title="{{ _('Назад') }}">←</a>
+  <span class="hu-title">🐟 {{ _("Охота") }}</span>
+  <span class="hu-round" id="huRound"></span>
+  <span class="hu-sp"></span>
+  <label title="{{ _('Как быстро летают рыбы и как долго ждут выстрела') }}">{{ _("Рыбы") }}
+    <select id="huLevel">
+      <option value="easy">{{ _("медленные") }}</option>
+      <option value="normal">{{ _("обычные") }}</option>
+      <option value="hard">{{ _("быстрые") }}</option>
+    </select></label>
+  <label>{{ _("Раундов") }}
+    <select id="huRounds">
+      <option value="3">3</option>
+      <option value="5">5</option>
+      <option value="7">7</option>
+    </select></label>
+  <label title="{{ _('Ящики с патронами по углам. Чем меньше телевизор и чем дальше от него сидят, тем крупнее они нужны, иначе камера их не разглядит. После смены все перезаряжаются.') }}">{{ _("Ящики") }}
+    <select id="huCrates">
+      <option value="big">{{ _("крупные") }}</option>
+      <option value="mid">{{ _("средние") }}</option>
+      <option value="small">{{ _("мелкие") }}</option>
+    </select></label>
+  <button class="btn small" id="huSound" type="button" title="{{ _('Звук: выстрелы, рыбы, кот') }}">🔊</button>
+  <button class="btn small" id="huFull" type="button" title="{{ _('Во весь экран (после этого все перезаряжаются)') }}">⛶</button>
+  <button class="btn small" id="huRestart" type="button" title="{{ _('Начать охоту сначала (клавиша R)') }}" hidden>↻ {{ _("Заново") }}</button>
+  <button class="btn primary" id="huStart" type="button" title="{{ _('Клавиша Enter') }}">▶ {{ _("Старт") }}</button>
+</div>
+
+<div class="hu-field" id="huField">
+  <canvas id="huCanvas"></canvas>
+
+  <div class="hu-over" id="huLobby">
+    <div class="hu-card">
+      <h2>🐟 {{ _("Охота") }}</h2>
+      <ol>
+        <li>{{ _("Подключите телефоны: приложение Cat RaOke (версия 2.0 или новее) → «Подключиться». Когда открыта эта страница, приложение само покажет ружьё. Играют до четырёх человек.") }}</li>
+        <li>{{ _("Телефон — ружьё: держите его верхним краем к телевизору. Выстрел — касание «зоны выстрела» внизу экрана телефона или кнопка громкости.") }}</li>
+        <li>{{ _("В магазине три патрона. Перезарядка — поверните телефон задней камерой к телевизору: он увидит ящики с патронами по углам экрана, щёлкнет — и прицел снова точный.") }}</li>
+        <li>{{ _("Стреляйте с того места, откуда перезаряжались. Больше всех рыб — победа.") }}</li>
+      </ol>
+      <div class="hu-join">
+        <img id="huQr" alt="">
+        <div>
+          <b>{{ _("Нет приложения или оно старое?") }}</b> {{ _("Наведите камеру телефона на код или откройте:") }}<br>
+          <span class="hu-url" id="huUrl"></span>
+        </div>
+      </div>
+      <div class="hu-who" id="huWho"></div>
+      <div class="hu-hint">{{ _("Пока ждёте — перезарядитесь и постреляйте по рыбе для разминки. Старт — кнопкой «Старт», клавишей Enter.") }}</div>
+    </div>
+  </div>
+
+  <div class="hu-over hu-count" id="huCount" hidden></div>
+  <div class="hu-over" id="huResults" hidden></div>
+  <div class="hu-banner" id="huBanner" hidden></div>
+  <div class="hu-players" id="huPlayers"></div>
+  <canvas id="huTop"></canvas>
+</div>
+<script src="{{ asset('hunt.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+/* Индюшачьи бега (templates/turkeys.html, static/turkeys.js): the bar, the field with a lane per player, the legend. */
+body.turkeys { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: #0d0f14; color: #e8eaf0; }
+.tk-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #1b1e27; border-bottom: 1px solid #2a2e3a; flex-wrap: wrap; }
+.tk-title { font-weight: 800; font-size: 1.15rem; }
+.tk-no { color: #8b90a0; font-size: .9rem; }
+.tk-sp { flex: 1; }
+.tk-bar label { font-size: .9rem; color: #c9ccd6; white-space: nowrap; }
+.tk-bar select { margin-left: 4px; width: auto; }
+.tk-bar .btn.tk-stop { background: #3a2230; border-color: #ff5c8a; color: #ffd0dc; }
+.tk-field { position: relative; flex: 1; min-height: 0; }
+#tkCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.tk-legend { flex: none; display: flex; gap: clamp(10px, 2vw, 28px); justify-content: center; flex-wrap: wrap; padding: 6px 12px;
+  background: #151821; border-top: 1px solid #2a2e3a; font-size: clamp(12px, 1.6vh, 17px); color: #c9ccd6; }
+.tk-legend b { color: #fff; }
+
+.tk-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 12, 18, .45); }
+.tk-over[hidden] { display: none; }
+/* the lobby leaves the lanes' start free: the turkeys answer the voices there */
+.tk-over.tk-side { justify-content: flex-end; padding-right: 2.5%; background: linear-gradient(90deg, transparent 30%, rgba(10, 12, 18, .5)); }
+.tk-side .tk-card { max-width: min(640px, 56%); }
+.tk-card { background: rgba(27, 30, 39, .96); border: 1px solid #2a2e3a; border-radius: 16px; padding: 18px 26px; max-width: min(820px, 92%); max-height: 94%; overflow: auto; box-sizing: border-box; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }
+.tk-card h2 { margin: 0 0 8px; }
+.tk-lead { margin: 0 0 8px; font-size: 1.05rem; }
+.tk-rules { margin: 0 0 8px 1.1em; padding: 0; line-height: 1.45; font-size: 1rem; }
+.tk-rules li { margin-bottom: 2px; }
+.tk-note { color: #c9ccd6; font-size: .92rem; margin: 6px 0; }
+.tk-join { display: flex; gap: 14px; align-items: center; margin: 8px 0; font-size: .95rem; }
+.tk-join img { width: 112px; height: 112px; background: #fff; border-radius: 8px; padding: 5px; flex: none; }
+.tk-join img:not([src]) { visibility: hidden; }
+.tk-url { font-family: ui-monospace, Consolas, monospace; color: #c8b8ff; font-size: 1.05rem; }
+.tk-who { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; min-height: 1.8em; align-items: center; }
+.tk-chip { padding: 4px 12px; border-radius: 999px; background: #242835; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.tk-chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.tk-chip small { color: #ffb44d; font-weight: 600; }
+.tk-chip.tuned small { color: #7bd389; }
+.tk-chip.heard { box-shadow: 0 0 0 2px #3ccf7a inset; }
+.tk-msg { color: #ff5c5c; font-weight: 700; min-height: 1.2em; }
+.tk-hint { color: #8b90a0; font-size: .9rem; }
+
+.tk-count { flex-direction: column; gap: 0; pointer-events: none; background: rgba(10, 12, 18, .25); }
+.tk-count img { height: min(46vh, 420px); filter: drop-shadow(0 8px 24px rgba(0, 0, 0, .6)); }
+.tk-count span { font-size: min(20vh, 170px); font-weight: 900; color: #fff; line-height: 1; text-shadow: 0 6px 30px rgba(0, 0, 0, .7); }
+.tk-banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(27, 30, 39, .94); padding: 10px 26px; border-radius: 999px; font-size: 1.5rem; font-weight: 800; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+.tk-res { position: relative; padding-left: 190px; min-height: 220px; }
+.tk-res .tk-judge { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 160px; }
+.tk-res table { border-collapse: collapse; width: 100%; margin: 6px 0 16px; font-size: 1.1rem; }
+.tk-res td { padding: 7px 10px; border-bottom: 1px solid #2a2e3a; }
+.tk-res td.t { text-align: right; font-variant-numeric: tabular-nums; color: #c9ccd6; white-space: nowrap; }
+.tk-res .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 8px; vertical-align: middle; }
+.tk-res .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+.tk-res .btn.primary .muted { color: rgba(255, 255, 255, .75); }

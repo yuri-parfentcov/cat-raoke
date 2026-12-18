@@ -190,5 +190,12 @@
   "Спето меньше половины песни — в истории есть, в рекорды не идёт": "Less than half of the song sung — it's in the history, but doesn't count toward best scores",
   "Первый раз в этой песне — записано в историю": "First time with this song — saved to the history",
   "🏆 Новый личный рекорд! Было {score}": "🏆 New personal best! It was {score}",
-  "Личный рекорд в этой песне — {score}": "Personal best for this song — {score}"
+  "Личный рекорд в этой песне — {score}": "Personal best for this song — {score}",
+  "в такт {p}%": "{p}% on the beat",
+  "Овации зала: {p}%": "The room's ovation: {p}%",
+  "Оценка зала": "The room's rating",
+  "Оцените песню на телефоне: от 1 до 5 ★": "Rate the song on your phone: 1 to 5 ★",
+  "Никто не проголосовал": "Nobody voted",
+  "ещё {s} с": "{s} s left",
+  "голос|голоса|голосов": "vote|votes"
 }

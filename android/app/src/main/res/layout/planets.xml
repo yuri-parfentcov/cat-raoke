@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The planets screen (PlanetsActivity), always sideways: the stick and the shell / asteroid choice on the left, the
+     little map in the middle, the Fire knob and "Level" on the right. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A0C14">
+
+    <!-- the map takes the whole height (the status runs over its shaded top); the sides start under the top bar.
+         No modes: the stick always drives, the tilt always aims, the knob always fires. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginBottom="4dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="46dp">
+
+            <karaoke.mic.JoystickView
+                android:id="@+id/planets_joy"
+                android:layout_width="140dp"
+                android:layout_height="140dp" />
+
+            <Button
+                android:id="@+id/planets_shell"
+                android:layout_width="150dp"
+                android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="#3A3F55"
+                android:text="@string/planets_shell"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/planets_rock"
+                android:layout_width="150dp"
+                android:layout_height="46dp"
+                android:backgroundTint="#3A3F55"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <karaoke.mic.PlanetsMapView
+            android:id="@+id/planets_map"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2.4" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="46dp">
+
+            <karaoke.mic.KnobView
+                android:id="@+id/planets_fire"
+                android:layout_width="170dp"
+                android:layout_height="170dp"
+                android:contentDescription="@string/planets_fire_hold" />
+
+            <Button
+                android:id="@+id/planets_level"
+                android:layout_width="150dp"
+                android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="#3A3F55"
+                android:text="@string/planets_level"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="2dp">
+
+        <Button
+            android:id="@+id/planets_close"
+            android:layout_width="56dp"
+            android:layout_height="44dp"
+            android:background="@android:color/transparent"
+            android:text="✕"
+            android:textColor="#8B90A0"
+            android:textSize="22sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/planets_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="#E8EAF0"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/planets_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="#8B90A0"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/planets_vibro"
+            android:layout_width="56dp"
+            android:layout_height="44dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/planets_vibro"
+            android:text="📳"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/planets_start"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:backgroundTint="#FF5C8A"
+        android:minWidth="140dp"
+        android:text="@string/race_start"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:visibility="gone" />
+</FrameLayout>

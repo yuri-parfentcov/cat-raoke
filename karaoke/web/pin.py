@@ -35,13 +35,15 @@ WAIT_S, WAIT_MAX_S = 30.0, 900.0
 
 # what guests do without the PIN: (method, path); "WS" — a websocket
 GUEST = [(m, re.compile(p)) for m, p in [
-    ("GET", r"/party|/party/queue"), ("POST", r"/party/queue"),                # choose a song, the queue
+    ("GET", r"/party|/party/queue|/party/vote"),                               # choose a song, the queue, react,
+    ("POST", r"/party/queue|/party/react|/party/vote"),                        # rate the song just sung
     ("GET", r"/play/\d+|/play/nav"), ("POST", r"/play/\d+/start|/plays/\d+"),  # sing in the browser
     ("GET", r"/songs/\d+/notes\.json"), ("POST", r"/songs/\d+/scores"),
     ("GET", r"/media/\d+/\w+|/cover/\d+|/playlists/\d+/next"),
     ("GET", r"/app|/app/karaoke-mic\.apk|/api/live|/api/live/join"),         # the phone app
     ("WS", r"/ws/phone|/ws/stage"),
     ("GET", r"/warmup"), ("POST", r"/warmup/log|/warmup/profile"),           # the warm-up
+    ("GET", r"/race|/hunt|/planets|/turkeys"),                                  # the games
     ("POST", r"/api/hb"),
     ("GET", r"/health|/favicon\.ico|/i18n/[\w-]+\.js|/lang/[\w-]+|/static/.+"),
     ("GET", r"/pin"), ("POST", r"/pin|/pin/forget"),

@@ -68,6 +68,7 @@
       get currentTime() { return playing ? Math.min(me.duration, offsetAt + Math.max(0, ctx.currentTime - startAt)) : pausedAt; },
       set currentTime(t) { t = Math.max(0, Math.min(me.duration || t, t)); if (playing) startSources(t); else pausedAt = t; },
       get analyser() { return analyser; },
+      audioContext: function () { ensureCtx(); return ctx; },   // for the guests' applause: the same speakers
       get sampleRate() { return ctx ? ctx.sampleRate : 48000; },
       get outputLatency() { return ctx ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0; },
       get volume() { return mix; },
@@ -116,8 +117,18 @@
     setTimeout(function () {
       var shown = live.results();
       live.songEnded(playLog.done);  // into each phone singer's history ("to the end" as in the play statistics)
-      if (plist.active && plist.next) countdown(shown);
+      function next(withResults) { if (plist.active && plist.next) countdown(withResults); }
+      // the room rates the song (the phones, the /party pages) — one played at least half through; then the next one
+      if (playLog.done) vote.open(live.sang(), function (opened) { next(shown || opened); });
+      else next(shown);
     }, live.singing() ? 1300 : 0);
+  }
+  // the results card: the singers' rows (live.results) and/or the room — its ovation, reactions, rating
+  function showResults() {
+    var room = [fans.summary(), reacts.summary()].filter(Boolean).join('   ');
+    var roomEl = document.getElementById('results-room');
+    if (roomEl) { roomEl.textContent = room; roomEl.hidden = !room; }
+    document.getElementById('results').hidden = false;
   }
   function countdown(withResults) {
     var n = withResults ? 10 : 5, el;
@@ -507,9 +518,339 @@
       else { ctx.fillStyle = dim; roundRect(x, y, w, h, 4); }
     });
     live.draw(t, t0, span, W, H, lo, rowH, line);
+    fans.drawHits(ctx, t, t0, span, W, H);
     var px = (t - t0) / span * W;
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
   }
+  // ---------- guests' reactions: a heart, applause, … from a phone's microphone screen or the /party page ----------
+  // They float up the right edge with the sender's name; applause also sounds — on the page the server picks
+  // ("sound": the one playing), so two open players do not clap twice.
+  var applause = (function () {
+    // a crowd of people clapping (crowd.js: each pair of hands its own pace and place, a room behind them); here only
+    // how many clap: a 👏 brings some in for a while, the phones shaken hold the room's level
+    var PER = 6, MOST = 30;          // people a "clap" brings in; the most at once
+    var HOLD = 1.8, FADE = 1.2, RISE = 0.25;   // s: the crowd keeps clapping, then dies down; how fast it joins in
+    var ac = null, synth = null, want = 0, crowd = 0, held = 0, last = 0, timer = 0;
+    function setup() {
+      ac = orig.audioContext();
+      if (!ac || !window.KaraokeCrowd) return false;
+      if (!synth) synth = KaraokeCrowd.Applause(ac, ac.destination);   // not into the colour music's analyser
+      return true;
+    }
+    function tick() {
+      var now = ac.currentTime, dt = Math.max(0, now - last);
+      last = now;
+      if (now > held) want *= Math.exp(-dt / FADE);
+      crowd += (want - crowd) * (1 - Math.exp(-dt / RISE));
+      if (want < 0.4 && crowd < 0.4) { want = crowd = 0; synth.step(now, now, 0); clearInterval(timer); timer = 0; return; }
+      synth.step(now, now + 0.12, crowd);
+    }
+    function run() {
+      if (!timer) { last = ac.currentTime; timer = setInterval(tick, 40); tick(); }
+    }
+    function add() {                 // a 👏: a crowd joins in for a few seconds
+      if (!setup()) return;
+      if (ac.state !== 'running') { ac.resume().catch(function () {}); return; }   // no click on the page yet: silent
+      want = Math.min(MOST, want + PER); held = ac.currentTime + HOLD;
+      run();
+    }
+    function hold(level) {           // phones shaken: the room's level 0..1, every frame while it lasts
+      if (level < 0.03 || !setup() || ac.state !== 'running') return;
+      want = Math.max(want, level * MOST); held = Math.max(held, ac.currentTime + 0.3);
+      run();
+    }
+    return { add: add, hold: hold };
+  })();
+  var reacts = (function () {
+    var EMOJI = { heart: '❤️', clap: '👏', fire: '🔥', laugh: '😂', wow: '😮', boo: '👎' };
+    var MOST = 40, NAME_GAP = 1500;  // on the screen at once; ms before the same guest's name shows again
+    var box = document.getElementById('reacts'), named = {}, count = {};
+    function show(m) {
+      var e = EMOJI[m.kind];
+      if (!e || !box) return;
+      count[m.kind] = (count[m.kind] || 0) + 1;
+      while (box.childElementCount >= MOST) box.firstElementChild.remove();
+      var el = document.createElement('div'), i = document.createElement('span');
+      el.className = 'react' + (m.kind === 'boo' ? ' boo' : '');
+      el.style.left = (15 + Math.random() * 70) + '%';
+      el.style.setProperty('--sway', ((Math.random() * 2 - 1) * 2.5).toFixed(2) + 'vw');
+      el.style.animationDuration = (3.2 + Math.random() * 1.2).toFixed(2) + 's';
+      i.className = 'e'; i.textContent = e; el.appendChild(i);
+      var now = performance.now(), who = (m.name || '') + '|' + (m.color || '');
+      if (m.name && !(now - (named[who] || -1e9) < NAME_GAP)) {   // a name under the first of a burst
+        named[who] = now;
+        var n = document.createElement('small');
+        n.textContent = m.name;
+        if (m.color) n.style.color = m.color;
+        el.appendChild(n);
+      }
+      el.addEventListener('animationend', function () { el.remove(); });
+      box.appendChild(el);
+      if (m.kind === 'clap' && m.sound) applause.add();
+    }
+    function summary() {             // for the results: ❤️ 12 👏 5 …
+      return Object.keys(EMOJI).filter(function (k) { return count[k]; }).map(function (k) { return EMOJI[k] + ' ' + count[k]; }).join('  ');
+    }
+    return { show: show, summary: summary };
+  })();
+
+  // ---------- spectators' phones (and microphones between their songs): a shaker, lighters, applause by shaking ----
+  // A shaker's hit is placed in song time and drawn over the notes: on a note's start it counts as on the beat.
+  // A lighter sways on the screen as its phone does; the room's shaking fills a meter and sounds an ovation.
+  var maracas = (function () {
+    // the spectators' maracas from the speakers (crowd.js), each player in their own place left to right
+    var synth = null;
+    function pan(id) {
+      var h = 0;
+      for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+      return ((h % 1000) / 1000 * 2 - 1) * 0.7;
+    }
+    function hit(s, f) {
+      var ac = orig.audioContext();
+      if (!ac || ac.state !== 'running' || !window.KaraokeCrowd) return;   // no click on the page yet: silent
+      if (!synth) synth = KaraokeCrowd.Maracas(ac, ac.destination);
+      synth.hit(s, pan(String(f.id)));
+    }
+    return { hit: hit };
+  })();
+  var fans = (function () {
+    var NET = 60;                    // ms: a hit's way from the phone to this page (Wi-Fi, the server)
+    var BEAT = 110;                  // ms off a note's start that still counts as on the beat
+    var KEEP = 30;                   // hits kept per phone (the last ones: the share on the beat)
+    var LIGHT_TTL = 2500, CHEER_TTL = 1200;   // ms without news: the lighter is down, the shaking stopped
+    var who = {}, onsets = [], loud = false, level = 0, best = 0, lightsA = 0, lastFrame = 0, crowd = null;
+    var band = document.getElementById('band'), meter = document.getElementById('cheer'), cv = document.getElementById('lights');
+    var lc = cv ? cv.getContext('2d') : null;
+    function fan(m) {
+      var f = who[m.id];
+      if (!f) f = who[m.id] = { id: m.id, hits: [], seen: 0, light: { on: false, a: 0, s: 0, at: 0 }, cheer: { e: 0, at: 0 }, el: null };
+      f.name = m.name || f.name || ''; f.color = m.color || f.color || '#fff';
+      return f;
+    }
+    function setNotes(ls) {          // the song's rhythm: every sung note's start
+      onsets = [];
+      ls.forEach(function (l) { l.notes.forEach(function (n) { if (n.kind !== 'F') onsets.push(n.start); }); });
+      onsets.sort(function (a, b) { return a - b; });
+    }
+    function offBeat(t) {            // ms from the nearest note's start (Infinity: no notes)
+      var lo = 0, hi = onsets.length;
+      while (lo < hi) { var mid = (lo + hi) >> 1; if (onsets[mid] < t) lo = mid + 1; else hi = mid; }
+      var d = Infinity;
+      if (lo < onsets.length) d = onsets[lo] - t;
+      if (lo > 0) d = Math.min(d, t - onsets[lo - 1]);
+      return d;
+    }
+    function on(m) {
+      var f = fan(m), now = performance.now();
+      loud = !!m.sound;
+      if (m.what === 'shake') {
+        if (loud) maracas.hit(m.s || 0.5, f);   // the room hears it from the speakers (the phone only in its hand)
+        // heard: what the speakers played a moment ago; the hit came over the network
+        var t = (orig.currentTime - orig.outputLatency) * 1000 + offset - NET;
+        var playing = !orig.paused;
+        f.hits.push({ t: t, beat: playing && offBeat(t) <= BEAT, s: m.s || 0.5, at: now, song: playing });
+        if (f.hits.length > KEEP) f.hits.shift();
+        f.seen = now;
+      } else if (m.what === 'cheer') {
+        f.cheer.e = m.e || 0; f.cheer.at = now;
+      } else if (m.what === 'light') {
+        f.light.on = !!m.on; f.light.at = now;
+        if (m.on) { if (!f.light.lit) f.light.s = m.a; f.light.a = m.a; }
+        f.light.lit = !!m.on;
+      }
+    }
+    // over the notes: each hit at its time on the lane's floor; on the beat — big, with a ring
+    function drawHits(c, t, t0, span, W, H) {
+      Object.keys(who).forEach(function (k) {
+        var f = who[k];
+        f.hits.forEach(function (h) {
+          if (!h.song || h.t < t0 || h.t > t0 + span) return;
+          var x = (h.t - t0) / span * W, y = H - 7, r = h.beat ? 5 : 3;
+          c.globalAlpha = h.beat ? 1 : 0.55;
+          c.fillStyle = f.color; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
+          if (h.beat) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 2.5, 0, 6.283); c.stroke(); }
+        });
+      });
+      c.globalAlpha = 1;
+    }
+    // the band: who shook lately, and how much of it on the beat
+    function drawBand(now) {
+      if (!band) return;
+      var live = Object.keys(who).map(function (k) { return who[k]; }).filter(function (f) { return now - f.seen < 8000 && f.hits.length; });
+      band.hidden = !live.length;
+      live.forEach(function (f) {
+        if (!f.el) { f.el = document.createElement('div'); f.el.className = 'chip'; band.appendChild(f.el); }
+        var song = f.hits.filter(function (h) { return h.song; }), beat = song.filter(function (h) { return h.beat; }).length;
+        var txt = '🪇 ' + f.name + (song.length >= 4 && onsets.length ? ' · ' + _('в такт {p}%', { p: Math.round(100 * beat / song.length) }) : '');
+        if (f.el.textContent !== txt) f.el.textContent = txt;
+        f.el.style.setProperty('--c', f.color);
+        var lastHit = f.hits[f.hits.length - 1];
+        f.el.classList.toggle('hit', now - lastHit.at < 120);
+      });
+      Object.keys(who).forEach(function (k) { var f = who[k]; if (f.el && live.indexOf(f) < 0) { f.el.remove(); f.el = null; } });
+    }
+    // the ovation meter: every shaking phone adds its strength; the room as a whole fills it
+    function drawMeter(now, dt) {
+      var sum = 0;
+      Object.keys(who).forEach(function (k) { var c = who[k].cheer; if (now - c.at < CHEER_TTL) sum += c.e; });
+      var want = 1 - Math.exp(-sum);
+      level += (want - level) * (1 - Math.exp(-dt / (want > level ? 0.15 : 0.6)));
+      if (level > best && !orig.paused) best = level;
+      if (loud) applause.hold(level);
+      if (!meter) return;
+      var showing = level > 0.02;
+      meter.classList.toggle('on', showing);
+      if (showing) meter.style.setProperty('--lvl', level.toFixed(3));
+    }
+    // lighters: each real phone a lighter swaying as it does, a sea of small ones behind them
+    function drawLights(now, dt) {
+      if (!lc) return;
+      var lit = Object.keys(who).map(function (k) { return who[k]; }).filter(function (f) {
+        if (f.light.on && now - f.light.at > LIGHT_TTL) f.light.on = false;
+        return f.light.on;
+      }).sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+      lightsA += ((lit.length ? 1 : 0) - lightsA) * (1 - Math.exp(-dt / 0.8));
+      var W = cv.clientWidth, H = cv.clientHeight;
+      if (lightsA < 0.01) { if (cv.width) { cv.width = 0; cv.height = 0; } return; }
+      var bw = Math.round(W * devicePixelRatio), bh = Math.round(H * devicePixelRatio);
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      lc.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      lc.clearRect(0, 0, W, H);
+      var sec = now / 1000, avg = 0;
+      lit.forEach(function (f) { f.light.s += (f.light.a - f.light.s) * (1 - Math.exp(-dt / 0.12)); avg += f.light.s; });
+      avg = lit.length ? avg / lit.length : 0;
+      lc.globalAlpha = lightsA;
+      var g = lc.createLinearGradient(0, H * 0.55, 0, H);        // the room goes dark around the flames
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)');
+      lc.fillStyle = g; lc.fillRect(0, H * 0.55, W, H * 0.45);
+      if (!crowd) {                  // the sea: fixed places, each its own sway
+        crowd = [];
+        for (var i = 0; i < 90; i++) crowd.push({ x: Math.random(), d: Math.random(), ph: Math.random() * 6.283, sp: 0.6 + Math.random() * 0.6 });
+      }
+      var n = Math.min(crowd.length, 26 + 12 * lit.length), u = H / 100;
+      crowd.slice(0, n).sort(function (a, b) { return a.d - b.d; }).forEach(function (c) {
+        var y = H * (0.8 + 0.16 * c.d), sz = u * (0.5 + 0.9 * c.d);
+        var a = avg * 0.6 + 9 * Math.sin(sec * c.sp + c.ph);
+        lighter(c.x * W, y, sz, a, 0.35 + 0.4 * c.d, sec * 7 + c.ph * 5, null, null);
+      });
+      lit.forEach(function (f, i) {
+        var x = W * (i + 1) / (lit.length + 1);
+        lighter(x, H * 0.96, u * 2.1, f.light.s, 1, sec * 9 + i * 3.1, f.color, f.name);
+      });
+      lc.globalAlpha = 1;
+    }
+    function lighter(x, y, sz, deg, alpha, ph, color, name) {
+      var c = lc, flick = 1 + 0.08 * Math.sin(ph) + 0.05 * Math.sin(ph * 2.7 + 1.3);
+      c.save();
+      c.globalAlpha = lightsA * alpha;
+      c.translate(x, y); c.rotate(deg * Math.PI / 180);
+      if (color) {                   // a real phone: its body, its owner's colour on the edge
+        c.fillStyle = '#16181f'; c.strokeStyle = color; c.lineWidth = Math.max(1, sz * 0.12);
+        c.beginPath(); c.roundRect ? c.roundRect(-sz, -sz * 4, sz * 2, sz * 4, sz * 0.35) : c.rect(-sz, -sz * 4, sz * 2, sz * 4); c.fill(); c.stroke();
+      }
+      var fy = color ? -sz * 4.2 : 0, fh = sz * 2.6 * flick;
+      var glow = c.createRadialGradient(0, fy - fh * 0.4, 0, 0, fy - fh * 0.4, sz * 5);
+      glow.addColorStop(0, 'rgba(255,200,110,.55)'); glow.addColorStop(1, 'rgba(255,140,40,0)');
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = glow; c.beginPath(); c.arc(0, fy - fh * 0.4, sz * 5, 0, 6.283); c.fill();
+      var fl = c.createLinearGradient(0, fy, 0, fy - fh);
+      fl.addColorStop(0, '#ff7a1a'); fl.addColorStop(0.45, '#ffd27a'); fl.addColorStop(1, 'rgba(255,250,230,.95)');
+      c.fillStyle = fl; c.beginPath();
+      c.moveTo(0, fy - fh);
+      c.bezierCurveTo(sz * 0.75, fy - fh * 0.45, sz * 0.7, fy, 0, fy);
+      c.bezierCurveTo(-sz * 0.7, fy, -sz * 0.75, fy - fh * 0.45, 0, fy - fh);
+      c.fill();
+      c.restore();
+      if (name) {
+        c.save(); c.globalAlpha = lightsA; c.font = '700 ' + Math.round(sz * 0.95) + 'px system-ui, sans-serif';
+        c.textAlign = 'center'; c.fillStyle = color; c.shadowColor = '#000'; c.shadowBlur = 4;
+        c.fillText(name, x, y - sz * 4.6 - sz * 3.4 * flick); c.restore();
+      }
+    }
+    function frame(now) {
+      var dt = lastFrame ? Math.min(0.2, (now - lastFrame) / 1000) : 0.016;
+      lastFrame = now;
+      drawBand(now); drawMeter(now, dt); drawLights(now, dt);
+    }
+    function summary() {             // for the results: how loud the room got
+      return best > 0.05 ? _('Овации зала: {p}%', { p: Math.round(best * 100) }) : '';
+    }
+    function state() { return { who: who, level: level, best: best, lights: lightsA }; }
+    return { on: on, setNotes: setNotes, drawHits: drawHits, frame: frame, summary: summary, state: state };
+  })();
+
+  // ---------- the room rates the song: 1–5 stars from the phones and the /party pages, the average in the results ----
+  // At the song's end this page opens the vote (the server sends it to every phone), shows the tally as it comes and
+  // ends it when the time is up — sooner once everyone who can vote has. Nobody can vote: no vote, nothing waits.
+  var vote = (function () {
+    var ALL_IN = 2500;               // ms left once everyone has voted (a last change of mind)
+    var box = document.getElementById('results-vote');
+    var cur = null, then = null, waitT = 0, tickT = 0;
+    function open(singers, done) {   // done(opened): when it is over, or there was none
+      stop();
+      then = done;
+      if (!live.send({ type: 'vote', cmd: 'open', song: +body.dataset.song, singers: singers })) return finish(false);
+      waitT = setTimeout(function () { finish(false); }, 2500);   // no answer: as if nobody could vote
+    }
+    function finish(opened) {
+      clearTimeout(waitT); clearTimeout(tickT);
+      var f = then; then = null;
+      if (f) f(opened);
+    }
+    function on(m) {
+      if (m.phase === 'skip') { if (then && !cur) finish(false); return; }
+      if (m.phase === 'open') {
+        if (!then) { live.send({ type: 'vote', cmd: 'close' }); return; }   // stopped while asking: not wanted now
+        clearTimeout(waitT);
+        cur = { id: m.id, until: performance.now() + m.left * 1000, voters: m.voters, n: 0, avg: null, done: false };
+        showResults(); tick();
+        return;
+      }
+      if (!cur || m.id !== cur.id) return;
+      cur.n = m.n; cur.avg = m.avg;
+      if (m.phase === 'tally') {
+        cur.voters = Math.max(m.voters, m.n);
+        if (m.n >= cur.voters) cur.until = Math.min(cur.until, performance.now() + ALL_IN);
+      } else if (m.phase === 'closed') {
+        cur.done = true;
+        finish(true);
+      }
+      render();
+    }
+    function tick() {
+      clearTimeout(tickT);
+      if (!cur || cur.done) return;
+      if (performance.now() >= cur.until && !cur.closing) {
+        cur.closing = true;
+        live.send({ type: 'vote', cmd: 'close' });
+        waitT = setTimeout(function () { if (cur && !cur.done) { cur.done = true; render(); finish(true); } }, 2000);
+      }
+      render();
+      tickT = setTimeout(tick, 250);
+    }
+    function stop() {                // ▶ again: the vote ends now and nothing follows it
+      then = null;
+      clearTimeout(waitT); clearTimeout(tickT);
+      if (cur && !cur.done) { live.send({ type: 'vote', cmd: 'close' }); cur.done = true; }
+      cur = null;
+      if (box) box.hidden = true;
+    }
+    function render() {
+      if (!box || !cur) return;
+      box.hidden = false;
+      box.classList.toggle('done', cur.done);
+      var avg = cur.avg == null ? null : Math.round(cur.avg * 10) / 10;
+      box.querySelector('.vstar-lit').style.width = (avg == null ? 0 : avg / 5 * 100) + '%';
+      box.querySelector('.avg').textContent = avg == null ? '' : avg.toFixed(1);
+      var votes = cur.n + ' ' + plural(cur.n, 'голос', 'голоса', 'голосов');
+      box.querySelector('.q').textContent = cur.done ? _('Оценка зала') : _('Оцените песню на телефоне: от 1 до 5 ★');
+      box.querySelector('.n').textContent = cur.done ? (cur.n ? votes : _('Никто не проголосовал'))
+        : votes + ' · ' + _('ещё {s} с', { s: Math.max(0, Math.ceil((cur.until - performance.now()) / 1000)) });
+    }
+    function state() { return cur; }
+    return { open: open, on: on, stop: stop, state: state };
+  })();
+
   // ---------- phones as microphones: this page is the "stage" (protocol: karaoke/live/__init__.py) ----------
   // The server sends each phone's pitch already placed in song time (it measures every delay on the way by the
   // music the phone hears); here it is drawn over the notes and scored. Nothing is played back.
@@ -529,6 +870,9 @@
         try {
           var m = JSON.parse(e.data);
           if (m.type === 'phones') onPhones(m.list); else if (m.type === 'pitch') onPitch(m);
+          else if (m.type === 'react') reacts.show(m);
+          else if (m.type === 'fan') fans.on(m);
+          else if (m.type === 'vote') vote.on(m);
         } catch (x) { logOnce('live-msg', x); }
       };
       ws.onclose = function () { ws = null; setTimeout(connect, retry); retry = Math.min(15000, retry * 2); };
@@ -774,10 +1118,13 @@
         p.resEl = r;
         rows.appendChild(r);
       });
-      document.getElementById('results').hidden = false;
+      showResults();
       return true;
     }
     function singing() { return shown().some(function (p) { return p.frames; }); }
+    // who sang into the phones (they do not rate themselves; the voters' screens name them)
+    function sang() { return shown().filter(function (p) { return p.frames; }).map(function (p) { return { slot: p.slot, name: p.name }; }); }
+    function send(m) { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
 
     // ---- each phone's singing into its singer's history (by the phone's name; karaoke/web/scores.py) ----
     // At the end of the song, and on leaving the page what was sung so far. One attempt = one row: sent again it
@@ -852,9 +1199,9 @@
 
     connect();
     return { report: report, update: update, draw: draw, setNotes: setNotes, results: results, singing: singing,
-             songEnded: songEnded, replay: replay, players: function () { return players; } };
+             sang: sang, send: send, songEnded: songEnded, replay: replay, players: function () { return players; } };
   })();
-  orig.addEventListener('play', function () { document.getElementById('results').hidden = true; live.replay(); live.report(); });
+  orig.addEventListener('play', function () { vote.stop(); document.getElementById('results').hidden = true; live.replay(); live.report(); });
   orig.addEventListener('playing', live.report);
   orig.addEventListener('pause', live.report);
 
@@ -867,7 +1214,7 @@
   function tick(now) {
     try {
       var t = (orig.currentTime || 0) * 1000 + offset;
-      render(t); live.update(t); drawNotes(t);
+      render(t); live.update(t); drawNotes(t); fans.frame(now);
       if (!seeking && orig.duration) seek.value = orig.currentTime / orig.duration * 1000;
       timeEl.textContent = fmt(orig.currentTime) + ' / ' + fmt(orig.duration || 0);
       if (!orig.paused && now - lastYtSync > 500) { lastYtSync = now; try { ytSync(); } catch (e) { logOnce('ytSync', e); } }
@@ -884,12 +1231,12 @@
   setInterval(function () { if (document.visibilityState !== 'visible') tick(performance.now()); }, 250);
 
   // debug hook (used by automated checks): drive one frame / switch background without the UI
-  window.karaokePlayer = { tick: function () { tick(performance.now()); }, setBg: setBg, lines: function () { return lines; }, yt: yt, audio: orig, live: live };
+  window.karaokePlayer = { tick: function () { tick(performance.now()); }, setBg: setBg, lines: function () { return lines; }, yt: yt, audio: orig, live: live, fans: fans, vote: vote };
 
   fetch('/songs/' + songId + '/notes.json').then(function (r) { return r.json(); }).then(function (d) {
     lines = groupLines(d.lines);
     buildLines();
-    live.setNotes(lines);
+    live.setNotes(lines); fans.setNotes(lines);
     var saved = null; try { saved = localStorage.getItem('bg'); } catch (e) {}
     setBg(saved || body.dataset.bg || 'aurora');
     requestAnimationFrame(tick);

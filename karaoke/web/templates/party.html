@@ -25,6 +25,26 @@
   <input type="search" name="q" placeholder="{{ _('Поиск по исполнителю или названию') }}" style="margin-top:12px"
          hx-get="/party" hx-trigger="input changed delay:300ms, search" hx-target="#list">
   <div id="list">{% include "party_list.html" %}</div>
+  <div class="party-dock">
+  <div class="party-vote" id="party-vote" hidden>
+    <div class="ask">
+      <div class="q">{{ _("Оцените, как спели") }}</div>
+      <div class="song" id="vote-song"></div>
+      <div class="stars" role="group" aria-label="{{ _('Оценка от 1 до 5') }}">{% for i in range(1, 6) %}<button type="button" data-stars="{{ i }}" aria-label="{{ i }}">★</button>{% endfor %}</div>
+      <div class="vnote" id="vote-note"></div>
+    </div>
+    <div class="result" id="vote-result" hidden></div>
+  </div>
+  <div class="party-reacts" role="group" aria-label="{{ _('Реакции на экран караоке') }}">
+    <span class="lbl">{{ _("На экран:") }}</span>
+    <button type="button" data-react="heart" title="{{ _('Сердечко') }}">❤️</button>
+    <button type="button" data-react="clap" title="{{ _('Аплодисменты: на экране звучат овации') }}">👏</button>
+    <button type="button" data-react="fire" title="{{ _('Огонь!') }}">🔥</button>
+    <button type="button" data-react="laugh" title="{{ _('Смешно') }}">😂</button>
+    <button type="button" data-react="wow" title="{{ _('Вау') }}">😮</button>
+    <button type="button" data-react="boo" title="{{ _('Не нравится') }}">👎</button>
+  </div>
+  </div>
 </main>
 <audio id="preview" preload="none"></audio>
 <script>
@@ -41,6 +61,61 @@
   document.body.addEventListener('htmx:configRequest', function (evt) {
     evt.detail.parameters['singer'] = document.getElementById('singer').value;
   });
+  // a reaction on the karaoke screen, signed with the name above (applause also sounds there)
+  document.querySelectorAll('[data-react]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var f = new FormData();
+      f.append('kind', b.dataset.react); f.append('singer', document.getElementById('singer').value);
+      fetch('/party/react', { method: 'POST', body: f }).catch(function () {});
+      b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+      clearTimeout(b._t); b._t = setTimeout(function () { b.classList.remove('pop'); }, 140);
+      if (navigator.vibrate) navigator.vibrate(12);
+    });
+  });
+  // the room rates the song just sung: the karaoke screen opens a vote at its end, this page asks every few seconds
+  (function () {
+    var box = document.getElementById('party-vote'), ask = box.querySelector('.ask'), res = document.getElementById('vote-result');
+    var note = document.getElementById('vote-note'), btns = box.querySelectorAll('[data-stars]');
+    var cur = null, mine = 0, until = 0, seen = null, timer = 0;
+    function stars(n) { btns.forEach(function (b) { b.classList.toggle('on', +b.dataset.stars <= n); }); }
+    function left() { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
+    function showNote() {
+      note.textContent = (mine ? _('Спасибо! Можно передумать') + ' · ' : '') + _('ещё {s} с', { s: left() });
+    }
+    function poll() {
+      fetch('/party/vote').then(function (r) { return r.json(); }).then(function (d) {
+        if (d.id) {
+          if (d.id !== cur) { cur = d.id; mine = 0; if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
+          mine = d.mine || mine; until = Date.now() + d.left * 1000;
+          document.getElementById('vote-song').textContent = d.singers && d.singers.length ? d.title + ' · ' + d.singers.join(', ') : d.title;
+          stars(mine); showNote();
+          ask.hidden = false; res.hidden = true; box.hidden = false;
+        } else {                    // over: its result for a while (once), then nothing
+          cur = null; mine = 0;
+          var last = d.last;
+          if (!last || !last.n || last.id === seen) { box.hidden = true; return; }
+          if (!res.hidden && res.dataset.id === last.id) return;
+          res.dataset.id = last.id;
+          res.textContent = _('Оценка зала: {avg} ★', { avg: (Math.round(last.avg * 10) / 10).toFixed(1) }) + ' · ' +
+            last.n + ' ' + plural(last.n, 'голос', 'голоса', 'голосов');
+          ask.hidden = true; res.hidden = false; box.hidden = false;
+          clearTimeout(timer); timer = setTimeout(function () { seen = last.id; box.hidden = true; res.hidden = true; }, 12000);
+        }
+      }).catch(function () {});
+    }
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!cur) return;
+        mine = +b.dataset.stars; stars(mine); showNote();
+        if (navigator.vibrate) navigator.vibrate(15);
+        var f = new FormData(); f.append('id', cur); f.append('stars', mine);
+        fetch('/party/vote', { method: 'POST', body: f }).catch(function () {});
+      });
+    });
+    setInterval(function () { if (cur) showNote(); }, 1000);
+    setInterval(poll, 3000);
+    poll();
+  })();
 </script>
 </body>
 </html>

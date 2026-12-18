@@ -1,0 +1,7 @@
+Scenery sprites for a 2D game: three separate clumps of cattail reeds (bulrushes) standing upright side by side in one row, with clear empty space between the clumps; different heights — tall, medium, short. Green stems and long thin pointed leaves in meadow greens #2F6F22, #3F8A2E, #5FAE45, brown cattail heads #8B5A2B with a lighter highlight. Each clump's base ends in a flat horizontal line at the bottom edge (they will stand in grass).
+
+Use the reference image only for its drawing style — do not draw the cat. Flat vector style: bold simple shapes, thick near-black #12141A outlines, at most one soft highlight per shape. Transparent background: no ground, no water, no glow, no shadow, no text.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1536x1024

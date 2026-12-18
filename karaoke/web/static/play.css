@@ -100,3 +100,56 @@ body.play.live canvas#notes { height: 24vh; max-height: 250px; }
 #results-rows .rec { grid-column: 2 / 4; color: var(--muted); font-size: .933rem; }
 #results-rows .rec.new { color: #ffd166; font-weight: 700; font-size: 1.067rem; }
 #results .next { color: var(--accent2); min-height: 1.2em; }
+
+/* ---- guests' reactions: float up the right edge (over everything, even the results) ---- */
+.reacts { position: fixed; right: 0; bottom: 0; width: 12vw; height: 80vh; z-index: 7; pointer-events: none; }
+.react { position: absolute; bottom: 5vh; display: flex; flex-direction: column; align-items: center;
+         animation: react-up 3.6s cubic-bezier(.25,.6,.35,1) forwards; will-change: transform, opacity; }
+.react .e { font-size: 7vh; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+.react small { margin-top: .4vh; max-width: 14vw; font-size: 1.8vh; font-weight: 700; color: #fff; white-space: nowrap;
+               overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 6px #000, 0 0 2px #000; }
+@keyframes react-up {
+  0%   { transform: translate(-50%, 0) scale(.3); opacity: 0; }
+  12%  { transform: translate(calc(-50% + var(--sway) * .3), -5vh) scale(1.15); opacity: 1; }
+  45%  { transform: translate(calc(-50% - var(--sway)), -30vh) scale(1); }
+  75%  { opacity: .9; }
+  100% { transform: translate(calc(-50% + var(--sway)), -66vh) scale(.85); opacity: 0; }
+}
+.react.boo { bottom: 42vh; animation-name: react-boo; }      /* «не нравится»: shakes its head and sinks */
+@keyframes react-boo {
+  0%   { transform: translate(-50%, 0) scale(.3) rotate(0); opacity: 0; }
+  12%  { transform: translate(-50%, 0) scale(1.15) rotate(-14deg); opacity: 1; }
+  20%  { transform: translate(-50%, 0) scale(1) rotate(12deg); }
+  28%  { transform: translate(-50%, 0) rotate(-9deg); }
+  36%  { transform: translate(-50%, 0) rotate(0); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--sway)), 34vh) rotate(18deg); opacity: 0; }
+}
+
+/* ---- spectators' phones: lighters (behind the words), the band (shakers), the ovation meter ---- */
+canvas.lights { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
+.band { position: fixed; left: 12px; bottom: 78px; z-index: 7; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.band .chip { padding: 4px 10px; border-radius: 999px; background: rgba(10,12,20,.72); border-left: 4px solid var(--c, #fff);
+              font-size: clamp(13px, 1.6vh, 18px); font-weight: 600; color: #fff; transition: transform .1s; }
+.band .chip.hit { transform: scale(1.08); }
+.cheer { position: fixed; left: 1.4vw; bottom: 24vh; z-index: 7; width: 2.6vh; height: 40vh; border-radius: 1.3vh;
+         background: rgba(10,12,20,.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); pointer-events: none;
+         opacity: 0; transition: opacity .6s; --lvl: 0; }
+.cheer.on { opacity: 1; transition: opacity .15s; }
+.cheer i { position: absolute; left: 3px; right: 3px; bottom: 3px; height: calc((100% - 6px) * var(--lvl));
+           border-radius: 1vh; background: linear-gradient(0deg, #3ccf7a, #ffd166 55%, #ff4d8d); }
+.cheer span { position: absolute; left: 50%; top: -4.4vh; transform: translateX(-50%); font-size: 3.4vh; }
+#results .room { color: #ffd166; font-weight: 600; font-size: 1.067rem; margin: 10px 0 0; }
+/* ---- the room's rating: the stars filled to the average, the votes, the time left ---- */
+#results .vote { margin: 14px 0 2px; padding: 10px 12px 8px; border-radius: 12px; background: rgba(255,209,102,.08);
+                 box-shadow: inset 0 0 0 1px rgba(255,209,102,.25); }
+#results .vote[hidden] { display: none; }
+#results .vote .q { color: var(--muted); font-size: 1rem; }
+#results .vote.done .q { color: #ffd166; font-weight: 700; }
+#results .vote .vrow { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 4px 0 2px; }
+#results .vote .stars { position: relative; display: inline-block; font-size: 2.6rem; line-height: 1; letter-spacing: 2px; }
+#results .vote .stars .vstar-dim { color: rgba(255,255,255,.16); }
+#results .vote .stars .vstar-lit { position: absolute; left: 0; top: 0; width: 0; overflow: hidden; white-space: nowrap; color: #ffd166;
+                            text-shadow: 0 0 12px rgba(255,209,102,.45); transition: width .4s ease-out; }
+#results .vote .avg { font-size: 2.4rem; font-variant-numeric: tabular-nums; color: #ffd166; min-width: 1.6em; }
+#results .vote .avg:empty { display: none; }
+#results .vote .n { color: var(--muted); font-size: .933rem; font-variant-numeric: tabular-nums; }

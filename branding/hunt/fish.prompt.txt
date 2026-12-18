@@ -1,0 +1,11 @@
+A sprite sheet for a 2D game: 4 frames of the same cartoon flying fish, laid out as a 2 by 2 grid — each frame centered in its own quarter of the picture with empty space around it, the fish the same size and in the same place in every quarter. Side view, the fish faces right.
+
+The fish: a cute chubby flying fish, the back hot pink #FF4D8D fading into a warm white #FFF8F0 belly, one big round eye with a white shine, a small smile, two large wing-like pectoral fins in electric violet #7C5CFF with near-black fin rays, a forked tail.
+Top left: the wing-fins raised high above the back. Top right: the wing-fins spread out level. Bottom left: the wing-fins pushed down below the belly. Bottom right: the fish has been hit — X marks for eyes, mouth open, the fins limp and drooping, two or three tiny stars around its head.
+Apart from the fins (and the face in the last frame) the four fish are identical.
+
+Use the reference image only for its drawing style and palette — do not draw the cat. Flat vector style: bold simple shapes, thick near-black #12141A outlines, at most one soft highlight per shape. Transparent background: no water, no glow, no shadow, no grid lines, no text.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1024x1024

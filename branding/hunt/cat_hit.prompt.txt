@@ -1,0 +1,9 @@
+A sprite for a 2D game: the cat from the reference image — exactly the same character as in the reference image: a cream-white cat with hot-pink patches on the head and back, pink ear insides, pink whisker marks on the cheeks, a pink-and-white striped tail, a violet collar with a pink star. No microphone, no music notes, no text, no letters.
+
+Pose: the cat pops up from below, seen from the waist up (its body simply ends in a straight horizontal edge at the bottom of the picture, as if it rises from behind tall grass). With one paw it proudly holds up a clean fish skeleton by the tail: fish head, spine, ribs and tail fin, bones in warm white with near-black outlines. The other paw rubs its round full belly. Eyes happily closed, a satisfied smug grin, licking its lips — it has obviously just eaten that fish. The cat fills about 85% of the picture, the skeleton held up beside its head.
+
+Same flat vector style as the reference: bold simple shapes, thick near-black outlines, palette hot pink #FF4D8D, electric violet #7C5CFF, warm white #FFF8F0, near-black #12141A, at most one soft highlight per shape. Transparent background: no glow, no ground, no shadow, no frame.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1024x1024

@@ -104,15 +104,16 @@ def test_phone_app_text_is_in_resources_for_both_languages():
 
     main = Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "main"
 
-    def strings(folder: str) -> dict[str, str]:
-        return {e.get("name"): e.text or "" for e in ET.parse(main / "res" / folder / "strings.xml").getroot()}
+    def strings(folder: str) -> dict[str, str]:  # string-arrays as their items joined; untranslatable ones left out
+        root = ET.parse(main / "res" / folder / "strings.xml").getroot()
+        return {e.get("name"): " ".join(e.itertext()).strip() for e in root if e.get("translatable") != "false"}
 
     en, ru = strings("values"), strings("values-ru")
     assert set(en) - {"app_name"} == set(ru)
     for k in ru:
         assert re.findall(r"%\d\$[sd]", en[k]) == re.findall(r"%\d\$[sd]", ru[k]), k
         assert not re.search("[А-Яа-яЁё]", en[k]) and re.search("[А-Яа-яЁё]", ru[k]), k
-    code = [main / "res" / "layout" / "main.xml", *sorted((main / "java").rglob("*.kt"))]
+    code = [*sorted((main / "res" / "layout").glob("*.xml")), *sorted((main / "java").rglob("*.kt"))]
     for f in code:
         for i, line in enumerate(f.read_text("utf-8").splitlines(), 1):
             text = re.sub(r"//.*|/\*.*?\*/|^\s*\*.*|<!--.*?-->", "", line)

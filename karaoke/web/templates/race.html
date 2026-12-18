@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="{{ lang() }}" data-stage>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ _("Гонка голосом") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('race.css') }}">
+</head>
+<body class="race" data-seed="{{ seed or '' }}">
+<div class="rc-bar">
+  <a class="btn small" href="/" title="{{ _('Назад') }}">←</a>
+  <span class="rc-title">🏁 {{ _("Гонка голосом") }}</span>
+  <span class="rc-track" id="rcTrackNo"></span>
+  <span class="rc-sp"></span>
+  <label title="{{ _('Насколько точно надо попасть в ноту, чтобы ехать на полном газу') }}">{{ _("Точность") }}
+    <select id="rcLevel">
+      <option value="easy">{{ _("лёгкая") }}</option>
+      <option value="normal">{{ _("обычная") }}</option>
+      <option value="hard">{{ _("строгая") }}</option>
+    </select></label>
+  <label title="{{ _('Насколько резко машина слушается наклона телефона') }}">{{ _("Руль") }}
+    <select id="rcSteer">
+      <option value="soft">{{ _("мягкий") }}</option>
+      <option value="normal">{{ _("обычный") }}</option>
+      <option value="sharp">{{ _("резкий") }}</option>
+    </select></label>
+  <label>{{ _("Нота меняется") }}
+    <select id="rcEvery">
+      <option value="10">{{ _("каждые 10 с") }}</option>
+      <option value="20">{{ _("каждые 20 с") }}</option>
+      <option value="40">{{ _("каждые 40 с") }}</option>
+      <option value="0">{{ _("не меняется") }}</option>
+    </select></label>
+  <button class="btn small" id="rcNew" type="button" title="{{ _('Другая случайная трасса (клавиша N)') }}">🔀 {{ _("Новая трасса") }}</button>
+  <button class="btn small" id="rcSound" type="button" title="{{ _('Звук: нота, отсчёт, финиш') }}">🔊</button>
+  <button class="btn small" id="rcFull" type="button" title="{{ _('Во весь экран') }}">⛶</button>
+  <button class="btn small" id="rcRestart" type="button" title="{{ _('Начать заезд сначала (клавиша R)') }}" hidden>↻ {{ _("Заново") }}</button>
+  <button class="btn primary" id="rcStart" type="button" title="{{ _('Клавиша Enter') }}">▶ {{ _("Старт") }}</button>
+</div>
+
+<div class="rc-main">
+  <div class="rc-strip" id="rcStrip">
+    <div class="rc-strip-note">
+      <div class="rc-lab">{{ _("Тяни ноту") }} <button class="btn small" id="rcHear" type="button" title="{{ _('Послушать ноту') }}">🔊</button></div>
+      <div class="rc-big" id="rcNote">—</div>
+      <div class="rc-next" id="rcNext"></div>
+    </div>
+    <canvas id="rcPitch"></canvas>
+    <div class="rc-players" id="rcPlayers"></div>
+  </div>
+  <div class="rc-field" id="rcField">
+    <canvas id="rcCanvas"></canvas>
+
+
+    <div class="rc-over" id="rcLobby">
+      <div class="rc-card">
+        <h2>🏁 {{ _("Гонка голосом") }}</h2>
+        <ol>
+          <li>{{ _("Подключите телефоны: приложение Cat RaOke (версия 1.5 или новее) → «Подключиться». Когда открыта эта страница, приложение само покажет руль. Играют до четырёх человек.") }}</li>
+          <li>{{ _("Телефон — руль: держите его боком двумя руками и поворачивайте. На экране телефона — кнопки «Вперёд» и «Назад».") }}</li>
+          <li>{{ _("Машина едет, пока вы тянете голосом ноту с экрана. Октава любая; чем точнее, тем быстрее.") }}</li>
+          <li>{{ _("Побеждает тот, кто первым проедет три круга.") }}</li>
+        </ol>
+        <div class="rc-join">
+          <img id="rcQr" alt="">
+          <div>
+            <b>{{ _("Нет приложения или оно старое?") }}</b> {{ _("Наведите камеру телефона на код или откройте:") }}<br>
+            <span class="rc-url" id="rcUrl"></span>
+          </div>
+        </div>
+        <div class="rc-who" id="rcWho"></div>
+        <div class="rc-msg" id="rcMsg"></div>
+        <div class="rc-hint">{{ _("Можно сразу попеть — машины стоят, но видно, слышит ли игру каждый телефон. Старт — кнопкой «Старт», клавишей Enter или с любого телефона.") }}</div>
+      </div>
+    </div>
+
+    <div class="rc-over rc-count" id="rcCount" hidden></div>
+    <div class="rc-over" id="rcResults" hidden></div>
+    <div class="rc-banner" id="rcBanner" hidden></div>
+  </div>
+
+</div>
+<script src="{{ asset('race.js') }}"></script>
+</body>
+</html>

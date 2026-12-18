@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="{{ lang() }}" data-stage>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ _("Индюшачьи бега") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('turkeys.css') }}">
+</head>
+<body class="turkeys" data-seed="{{ seed or '' }}">
+<div class="tk-bar">
+  <a class="btn small" href="/" title="{{ _('Назад') }}">←</a>
+  <span class="tk-title">🦃 {{ _("Индюшачьи бега") }}</span>
+  <span class="tk-no" id="tkCourseNo"></span>
+  <span class="tk-sp"></span>
+  <label title="{{ _('Насколько чётко надо отделять свою ноту от «выше» и «ниже»') }}">{{ _("Точность") }}
+    <select id="tkLevel">
+      <option value="easy">{{ _("лёгкая") }}</option>
+      <option value="normal">{{ _("обычная") }}</option>
+    </select></label>
+  <label>{{ _("Трасса") }}
+    <select id="tkCourse">
+      <option value="short">{{ _("короткая") }}</option>
+      <option value="normal">{{ _("обычная") }}</option>
+      <option value="long">{{ _("длинная") }}</option>
+    </select></label>
+  <button class="btn small" id="tkNew" type="button" title="{{ _('Другая случайная трасса (клавиша N)') }}">🔀 {{ _("Новая трасса") }}</button>
+  <button class="btn small" id="tkSound" type="button" title="{{ _('Звук: шаги, всплески, индюки') }}">🔊</button>
+  <button class="btn small" id="tkFull" type="button" title="{{ _('Во весь экран') }}">⛶</button>
+  <button class="btn small" id="tkRestart" type="button" title="{{ _('Начать забег сначала (клавиша R)') }}" hidden>↻ {{ _("Заново") }}</button>
+  <button class="btn primary" id="tkStart" type="button" title="{{ _('Клавиша Enter') }}">▶ {{ _("Старт") }}</button>
+</div>
+
+<div class="tk-field" id="tkField">
+  <canvas id="tkCanvas"></canvas>
+
+  <div class="tk-over tk-side" id="tkLobby">
+    <div class="tk-card">
+      <h2>🦃 {{ _("Индюшачьи бега") }}</h2>
+      <p class="tk-lead">{{ _("Индюки понимают только голос. У каждого игрока своя дорожка и стая из трёх индюков — доведите до финиша всех троих!") }}</p>
+      <ul class="tk-rules">
+        <li><b>🚶 {{ _("Идти") }}</b> — {{ _("«бо-бо-бо» своим обычным голосом: каждый слог — шаг, чем чаще, тем быстрее.") }}</li>
+        <li><b>⤴ {{ _("Сено") }}</b> — {{ _("перед тюком резко возьмите ноту выше своей: индюки перепрыгнут.") }}</li>
+        <li><b>🏊 {{ _("Пруд") }}</b> — {{ _("длинные гребки: «у-у-ух… у-у-ух». Частое «бо» в воде — барахтаются.") }}</li>
+        <li><b>📣 {{ _("Разбрелись") }}</b> — {{ _("без команд индюки уходят клевать. Долго тяните «у-у-у» своим голосом (можно и ниже) — сбегутся.") }}</li>
+        <li><b>🌾 {{ _("Грядка") }}</b> — {{ _("тут клюют сразу: не замолкайте ни на секунду.") }}</li>
+      </ul>
+      <p class="tk-note">{{ _("Своя нота — та, которой вы говорите «бо-бо»: индюки запомнят её в начале. Не то и не так — индюки орут в ответ, и над ними летают вопросики.") }}</p>
+      <div class="tk-join">
+        <img id="tkQr" alt="">
+        <div>
+          <b>{{ _("Телефоны — микрофоны:") }}</b> {{ _("приложение Cat RaOke → «Микрофон» → «Подключиться». Играют до четырёх человек. Нет приложения? Наведите камеру на код или откройте:") }}<br>
+          <span class="tk-url" id="tkUrl"></span>
+        </div>
+      </div>
+      <div class="tk-who" id="tkWho"></div>
+      <div class="tk-msg" id="tkMsg"></div>
+      <div class="tk-hint">{{ _("Попробуйте голос прямо сейчас — индюки на старте отзываются. Старт — кнопкой «Старт» или клавишей Enter.") }}</div>
+    </div>
+  </div>
+
+  <div class="tk-over tk-count" id="tkCount" hidden>
+    <img src="/static/turkeys/cat_judge.png?v=1" alt="">
+    <span id="tkCountN"></span>
+  </div>
+  <div class="tk-over" id="tkResults" hidden></div>
+  <div class="tk-banner" id="tkBanner" hidden></div>
+</div>
+
+<div class="tk-legend">
+  <span>🚶 <b>{{ _("«бо-бо-бо»") }}</b> {{ _("своим голосом") }}</span>
+  <span>⤴ <b>{{ _("выше") }}</b> — {{ _("прыжок через сено") }}</span>
+  <span>🏊 <b>{{ _("«у-у-ух… у-у-ух»") }}</b> — {{ _("плыть") }}</span>
+  <span>📣 <b>{{ _("долго «у-у-у»") }}</b> — {{ _("собрать стаю") }}</span>
+  <span>🌾 {{ _("на грядке не молчать") }}</span>
+</div>
+<script src="{{ asset('turkeys.js') }}"></script>
+</body>
+</html>

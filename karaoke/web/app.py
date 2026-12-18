@@ -155,6 +155,22 @@ from . import warmup as _warmup  # noqa: E402
 
 app.include_router(_warmup.router)
 
+from . import race as _race  # noqa: E402  (the race game: phones as steering wheels, the voice as the gas)
+
+app.include_router(_race.router)
+
+from . import hunt as _hunt  # noqa: E402  (the hunt game: phones as guns)
+
+app.include_router(_hunt.router)
+
+from . import planets as _planets  # noqa: E402  (the planets game: phones drive and aim cannons)
+
+app.include_router(_planets.router)
+
+from . import turkeys as _turkeys  # noqa: E402  (the turkey race: the voice drives a flock of turkeys)
+
+app.include_router(_turkeys.router)
+
 from . import scores as _scores  # noqa: E402  (singing through a phone: scores per singer)
 
 app.include_router(_scores.router)
@@ -1261,6 +1277,35 @@ def party_queue_add(request: Request, song_id: int = Form(...), singer: str = Fo
         raise HTTPException(404)
     state.db.queue_add(song_id, singer or _("Гость"))
     return render(request, "party_queue.html", queue=state.db.queue())
+
+
+@app.post("/party/react")
+def party_react(request: Request, kind: str = Form(...), singer: str = Form("")):
+    """A guest's reaction (a heart, applause, …) on the player's screen, as from a phone's microphone screen."""
+    hub = _live_routes.HUB
+    if hub is not None:
+        who = request.client.host if request.client else "?"
+        hub.react("guest:" + who, kind, singer.strip()[:40] or _("Гость"))
+    return Response(status_code=204)
+
+
+@app.get("/party/vote")
+def party_vote_state(request: Request):
+    """The room's rating of the song that just ended, for the guest's page (it asks every few seconds): the vote open
+    (with this guest's stars) or the last result."""
+    hub = _live_routes.HUB
+    if hub is None:
+        return {"id": None, "last": None}
+    return hub.vote_guest(request.client.host if request.client else "?")
+
+
+@app.post("/party/vote")
+def party_vote(request: Request, id: str = Form(...), stars: int = Form(...)):
+    """A guest's 1–5 stars (again: changes them)."""
+    hub = _live_routes.HUB
+    who = request.client.host if request.client else "?"
+    ok = hub is not None and hub.vote_cast("guest:" + who, None, id, stars)
+    return Response(status_code=204 if ok else 409)
 
 
 @app.get("/party/queue", response_class=HTMLResponse)

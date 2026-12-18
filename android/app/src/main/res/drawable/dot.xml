@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the connection's light (its colour is set in code: grey, yellow, green, red) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#5A5F70" />
+    <size android:width="12dp" android:height="12dp" />
+</shape>

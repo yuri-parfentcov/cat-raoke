@@ -21,6 +21,12 @@
     <a href="/favorites" class="{{ 'active' if request.url.path.startswith('/favorites') }}">{{ _("Любимые исполнители") }}</a>
     <a href="/playlists" class="{{ 'active' if request.url.path.startswith('/playlists') }}">{{ _("Плейлисты") }}</a>
     <a href="/warmup" class="{{ 'active' if request.url.path.startswith('/warmup') }}">{{ _("Распевка") }}</a>
+    <span class="navdd"><a href="/race" class="navdd-top" aria-haspopup="true">{{ _("Игры") }} ▾</a><span class="navdd-menu card">
+      <a href="/race" title="{{ _('Игра: телефоны — рули, голос — газ') }}">🏁 {{ _("Гонка") }}</a>
+      <a href="/hunt" title="{{ _('Игра: телефоны — ружья, летающие рыбы на экране') }}">🐟 {{ _("Охота") }}</a>
+      <a href="/planets" title="{{ _('Игра: пушки на планетах, снаряды летят по дуге, планеты их притягивают') }}">🪐 {{ _("Планеты") }}</a>
+      <a href="/turkeys" title="{{ _('Игра: голосом гоните стаю индюков через сено, пруды и грядки') }}">🦃 {{ _("Индюшачьи бега") }}</a>
+    </span></span>
     <a href="/jobs" class="{{ 'active' if request.url.path.startswith('/jobs') }}">{{ _("Задачи") }}<span id="nav-jobs">{% if active_jobs %}<span class="badge acc">{{ active_jobs }}</span>{% endif %}</span></a>
     <a href="/queue" class="{{ 'active' if request.url.path.startswith('/queue') }}">{{ _("Очередь") }}{% if queue_count %}<span class="badge acc">{{ queue_count }}</span>{% endif %}</a>
     <a href="/settings" class="{{ 'active' if request.url.path.startswith('/settings') }}">{{ _("Настройки") }}</a>

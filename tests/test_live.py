@@ -1,6 +1,7 @@
 """Phones as microphones: pitch, sync, protocol."""
 import json
 import struct
+import time
 
 import numpy as np
 import pytest
@@ -192,14 +193,14 @@ def client():
     R.HUB = None
 
 
-def hello(ws, cid="a", rate=RATE, name="Pixel"):
-    ws.send_text(json.dumps({"type": "hello", "proto": 1, "id": cid, "name": name, "rate": rate}))
+def hello(ws, cid="a", rate=RATE, name="Pixel", **more):
+    ws.send_text(json.dumps({"type": "hello", "proto": 1, "id": cid, "name": name, "rate": rate, **more}))
     return json.loads(ws.receive_text())
 
 
 def test_phone_joins_and_stage_sees_it(client):
     with client.websocket_connect("/ws/stage") as stage:
-        assert json.loads(stage.receive_text()) == {"type": "phones", "list": []}
+        assert json.loads(stage.receive_text()) == {"type": "phones", "list": [], "fans": 0}
         with client.websocket_connect("/ws/phone") as ph:
             w = hello(ph)
             assert w["type"] == "welcome" and w["slot"] == 1 and w["name"] == "Pixel"
@@ -213,7 +214,8 @@ def test_phone_joins_and_stage_sees_it(client):
         stage.send_text("not json")                                       # ignored, the stage stays
         stage.send_text(json.dumps({"type": "playback", "song": 5, "pos": 1.5, "playing": True}))
     st = client.get("/api/live").json()
-    assert st["playback"]["song"] == 5 and st["playback"]["pos"] == 1.5
+    # the stage may have closed already: a page that leaves while playing is carried on by a few ms
+    assert st["playback"]["song"] == 5 and st["playback"]["pos"] == pytest.approx(1.5, abs=0.5)
 
 
 def test_phone_with_wrong_rate_is_told_why(client):
@@ -281,3 +283,521 @@ def test_warmup_page_hears_a_phone_without_a_song(client):
                     break
                 stage.send_text(json.dumps({"type": "noop"}))
             assert not R.HUB.voice_wanted(1)
+
+
+# --- the race (static/race.js): phones as steering wheels -------------------------------------------------------
+
+def until(ws, kind, n=60):
+    """The next message of this type (pings and status in between are skipped)."""
+    for _ in range(n):
+        msg = json.loads(ws.receive_text())
+        if msg.get("type") == kind:
+            return msg
+    pytest.fail(f"no {kind}")
+
+
+def test_race_state_is_cleaned():
+    st = H.race_state({"phase": "nope", "note": 60.4, "next": "x", "laps": "x", "id": "p" * 99,
+                       "players": {"1": {"lap": 2, "gas": 1.7, "cents": -12.4, "done": 1, "rpm": 1e6}, "9": {}, "x": {},
+                                   "2": "y"}})
+    assert st["phase"] == "lobby" and st["note"] == 60 and st["next"] is None and st["laps"] == 3
+    assert len(st["id"]) == 40 and list(st["players"]) == [1] and st["n"] == 1
+    assert st["players"][1] == {"lap": 2, "place": None, "gas": 1.0, "cents": -12, "done": True, "rpm": 9000}
+    assert H.race_for(st, 1)["me"]["lap"] == 2 and H.race_for(st, 3)["me"] is None
+    assert "players" not in H.race_for(st, 1)
+    assert H.race_state({"laps": 0})["laps"] == 1 and H.race_state({"players": [1, 2]})["players"] == {}
+    assert st["tone"] is None and H.race_state({"tone": [3, 60.4]})["tone"] == [3, 60]   # the phones play the note
+    assert H.race_for(H.race_state({"tone": [3, 60]}), 1)["tone"] == [3, 60]
+    for bad in ([3], [True, 60], ["3", 60], [3, 200], [-1, 60], {"id": 3}):
+        assert H.race_state({"tone": bad})["tone"] is None
+
+
+def test_race_page_and_phones(client):
+    """The race page tells the phones the note and their line; the phones' wheels and start buttons come back to it;
+    the page listens to every phone without the phones saying "warm-up"; closing it lets the phones go."""
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "listen", "slot": None, "for": "race"}))
+        stage.send_text(json.dumps({"type": "race", "id": "pg1", "phase": "lobby", "note": 57, "laps": 3,
+                                    "players": {"1": {"lap": 1, "place": 0, "gas": 0.5, "cents": 20}}}))
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph)["slot"] == 1
+            race = until(ph, "race")                                       # the race already on: told at once
+            assert race["id"] == "pg1" and race["phase"] == "lobby" and race["note"] == 57
+            assert race["me"] == {"lap": 1, "place": 0, "gas": 0.5, "cents": 20, "done": False, "rpm": None}
+            ph.send_text(json.dumps({"type": "steer", "a": 3, "dir": -1}))
+            assert until(stage, "steer") == {"type": "steer", "slot": 1, "a": 1.0, "dir": -1}
+            ph.send_text(json.dumps({"type": "steer", "a": "left"}))       # nonsense is dropped, the socket stays
+            ph.send_text(json.dumps({"type": "steer", "a": -0.25}))
+            assert until(stage, "steer") == {"type": "steer", "slot": 1, "a": -0.25, "dir": 1}
+            ph.send_text(json.dumps({"type": "race", "cmd": "explode"}))   # unknown commands are not passed on
+            ph.send_text(json.dumps({"type": "race", "cmd": "start"}))
+            assert until(stage, "race_cmd") == {"type": "race_cmd", "slot": 1, "cmd": "start"}
+            stage.send_text(json.dumps({"type": "race", "id": "pg1", "phase": "run", "note": 62, "next": 55,
+                                        "next_in": 3.04, "players": {"1": {"lap": 2, "place": 1}}}))
+            race = until(ph, "race")
+            assert race["phase"] == "run" and race["next"] == 55 and race["next_in"] == 3.0 and race["me"]["lap"] == 2
+            assert R.HUB.voice_wanted(1) and not R.HUB.voice_wanted(1, "warmup")
+            assert until(ph, "status")["warmup"] is False
+            stage.send_text(json.dumps({"type": "race", "phase": "off"}))
+            assert until(ph, "race") == {"type": "race", "phase": "off"}
+            ph.send_text(json.dumps({"type": "steer", "a": 0.5}))          # no race page: goes nowhere
+            stage.send_text(json.dumps({"type": "race", "id": "pg2", "phase": "lobby"}))
+            assert until(ph, "race")["id"] == "pg2"
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, cid="b")["slot"] == 2
+            assert until(ph, "race")["me"] is None                         # not in the page's list: watches
+    # the page closed: nobody is told about a race any more
+    assert R.HUB.race_stage is None and R.HUB.race_msg is None
+
+
+def test_closing_the_race_page_releases_the_phones(client):
+    with client.websocket_connect("/ws/phone") as ph:
+        assert hello(ph)["slot"] == 1
+        with client.websocket_connect("/ws/stage") as stage:
+            until(stage, "phones")
+            stage.send_text(json.dumps({"type": "race", "id": "pg", "phase": "lobby", "players": {}}))
+            assert until(ph, "race")["me"] is None
+        assert until(ph, "race") == {"type": "race", "phase": "off"}
+
+
+def test_the_race_page_knows_which_phones_have_a_wheel(client):
+    """An app before 1.5 says no version and has no wheel: the race page tells its owner to update it."""
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        with client.websocket_connect("/ws/phone") as old, client.websocket_connect("/ws/phone") as new:
+            assert hello(old, cid="old")["slot"] == 1
+            assert hello(new, cid="new", app=10)["slot"] == 2
+            for _i in range(10):
+                lst = until(stage, "phones")["list"]
+                if len(lst) == 2:
+                    break
+            assert [(p["slot"], p["wheel"], p["tone"]) for p in lst] == [(1, False, False), (2, True, True)]
+        with client.websocket_connect("/ws/phone") as odd:
+            assert hello(odd, cid="odd", app="6")["type"] == "welcome"          # nonsense: as if it said nothing
+            assert [p["app"] for p in R.HUB.status()["phones"]] == [0]
+
+
+def test_the_phones_own_note_is_not_taken_for_the_voice(client):
+    """App 1.9 plays the race's note from its speaker and says where it falls in its stream: its own microphone hears it
+    loud and clear, and that is not the singer — those frames (with a margin for the speaker and the room) are no voice."""
+    with client.websocket_connect("/ws/stage") as stage:
+        stage.receive_text()                                              # phones: []
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, app=10)["slot"] == 1
+            stage.send_text(json.dumps({"type": "listen", "slot": None, "for": "race"}))
+            ping = json.loads(ph.receive_text())
+            ph.send_text(json.dumps({"type": "pong", "s": ping["s"], "k": 0}))
+            ph.send_text(json.dumps({"type": "tone", "k": RATE, "n": RATE // 2}))   # 1.0 … 1.5 s
+            ph.send_text(json.dumps({"type": "tone", "k": "x", "n": RATE}))        # nonsense: ignored
+            sound = (0.3 * 32767 * np.sin(2 * np.pi * 220.0 * np.arange(3 * RATE) / RATE)).astype("<i2")
+            for k in range(0, 3 * RATE, 320):
+                ph.send_bytes(struct.pack("<q", k) + sound[k:k + 320].tobytes())
+            frames = []
+            for _ in range(80):
+                msg = json.loads(stage.receive_text())
+                if msg["type"] == "voice":
+                    frames += msg["f"]
+                    if len(frames) >= 280:
+                        break
+            m = [f[1] for f in frames]
+            assert all(x == pytest.approx(57.0, abs=0.2) for x in m[20:90])     # the singer …
+            assert all(x is None for x in m[100:190])                           # … the phone's note and its echo …
+            assert all(x == pytest.approx(57.0, abs=0.2) for x in m[205:280])   # … the singer again
+            assert len(R.HUB.phones["a"].tones) == 1
+
+
+def test_the_engine_hum_is_not_taken_for_the_voice(client):
+    """App 1.7 vibrates all through the race (the engine) and its own microphone hears the motor. While the engine runs,
+    a voice must be clearly above the hum, measured as the quiet end of the levels: the motor alone is no note."""
+    def tone(hz, amp, sec):
+        return (amp * 32767 * np.sin(2 * np.pi * hz * np.arange(int(sec * RATE)) / RATE)).astype("<i2")
+
+    with client.websocket_connect("/ws/stage") as stage:
+        stage.receive_text()                                              # phones: []
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, app=8)["slot"] == 1
+            stage.send_text(json.dumps({"type": "listen", "slot": None, "for": "race"}))
+            ping = json.loads(ph.receive_text())
+            ph.send_text(json.dumps({"type": "pong", "s": ping["s"], "k": 0}))
+            hum = tone(174.6, 0.01, 3.0)                                  # ≈ −43 dB, F3: a motor near a note
+            sound = hum.copy()
+            sound[2 * RATE:] += tone(220.0, 0.3, 1.0)                     # then a voice (A3) over it
+            k = 0
+            for k in range(0, RATE // 2, 320):                            # 0.5 s, no engine yet
+                ph.send_bytes(struct.pack("<q", k) + sound[k:k + 320].tobytes())
+            ph.send_text(json.dumps({"type": "engine", "on": True}))
+            for k in range(RATE // 2, 3 * RATE, 320):
+                ph.send_bytes(struct.pack("<q", k) + sound[k:k + 320].tobytes())
+            frames = []
+            for _ in range(80):
+                msg = json.loads(stage.receive_text())
+                if msg["type"] == "voice":
+                    frames += msg["f"]
+                    if len(frames) >= 280:
+                        break
+            m = [f[1] for f in frames]
+            assert np.median([x for x in m[:40] if x is not None]) == pytest.approx(53.0, abs=0.3)   # the hum: a note
+            assert all(x is None for x in m[160:190])                    # the engine runs: the hum is no voice …
+            voice = [x for x in m[210:280] if x is not None]
+            assert len(voice) > 60 and np.median(voice) == pytest.approx(57.0, abs=0.2)   # … the singer is
+            ph.send_text(json.dumps({"type": "engine", "on": False}))
+            for _ in range(20):
+                if R.HUB.status()["phones"] and not R.HUB.phones["a"].engine_until:
+                    break
+                ph.send_text(json.dumps({"type": "noop"}))
+            assert R.HUB.phones["a"].engine_until == 0 and R.HUB.phones["a"].engine_floor is None
+
+
+# --- the planets (static/planets.js): phones drive and aim cannons ----------------------------------------------
+
+def test_planets_state_is_cleaned():
+    st = H.planets_state({
+        "phase": "x", "id": "p" * 99, "round": 2, "rounds": 0, "left": 1e9,
+        "map": {"a": 1.7, "planets": [[0, 1, 0.37, 1, 0], [1.7, 0, 0.37, 9, 1], [1, "a", 1, 1, 1], "x"],
+                "tanks": [[1, 0.2, 0.8, 100], [0, 1.5, 0.2, 55.4], [5, 0, 0, 1]], "rocks": [[0.9, 0.5, 0.042]] * 30},
+        "players": {"1": {"hp": 70.6, "max": 100, "wins": 1, "rocks": 2, "reload": 1.234, "alive": 1,
+                          "aim": {"az": -30.04, "el": 45, "power": 0.555, "path": [[0.2, 0.8], [0.3, "y"], [9, 9], [0.4, 0.7]]}},
+                    "2": {"hp": 0, "aim": "nope"}, "9": {}, "x": {}}})
+    assert st["phase"] == "lobby" and len(st["id"]) == 40 and st["rounds"] == 1 and st["left"] == 3600
+    m = st["map"]
+    assert m["a"] == 1.7 and len(m["planets"]) == 2 and m["planets"][1][3] == 4          # an owner past 4: clamped
+    assert m["tanks"] == [[1, 0.2, 0.8, 100], [0, 1.5, 0.2, 55], [4, 0, 0, 1]] and len(m["rocks"]) == 24
+    me = st["players"][1]
+    assert me["hp"] == 71 and me["reload"] == 1.2 and me["alive"] is True and me["place"] is None
+    assert me["aim"] == {"az": -30.0, "el": 45.0, "power": 0.56, "path": [[0.2, 0.8], [6.0, 3.0], [0.4, 0.7]]}   # clamped; bad: out
+    assert st["players"][2]["aim"] is None and st["n"] == 2
+    out = H.planets_for(st, 1)
+    assert out["type"] == "planets" and out["me"]["hp"] == 71 and "players" not in out and out["map"] == m
+    assert H.planets_for(st, 3)["me"] is None
+    assert H.planets_state({"map": "x"})["map"] == {"a": 1.778, "planets": [], "tanks": [], "rocks": []}
+
+
+def test_planets_page_and_phones(client):
+    """The planets page tells the phones the map and their line; their joysticks, tilts, shots and start buttons come
+    back to it; closing it releases them."""
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "planets", "id": "pg1", "phase": "lobby", "round": 0, "rounds": 3,
+                                    "map": {"a": 1.8, "planets": [[0, 1, 0.37, 1, 0], [1.8, 0, 0.37, 0, 1]],
+                                            "tanks": [[1, 0.15, 0.85, 100]], "rocks": []},
+                                    "players": {"1": {"hp": 100, "max": 100, "wins": 0, "rocks": 2, "alive": True}}}))
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, app=21)["slot"] == 1
+            st = until(ph, "planets")                                    # the game already on: told at once
+            assert st["id"] == "pg1" and st["map"]["planets"][0] == [0, 1, 0.37, 1, 0] and st["me"]["hp"] == 100
+            lst = until(stage, "phones")["list"]
+            assert lst[0]["planets"] is True
+            ph.send_text(json.dumps({"type": "tank", "j": [0.5, 2], "tilt": None, "charge": None}))
+            assert until(stage, "tank") == {"type": "tank", "slot": 1, "j": [0.5, 1], "tilt": None, "charge": None,
+                                            "rock": False}
+            ph.send_text(json.dumps({"type": "tank", "j": None, "tilt": [10.04, -5], "charge": 0.4, "rock": True}))
+            assert until(stage, "tank") == {"type": "tank", "slot": 1, "j": None, "tilt": [10.0, -5.0], "charge": 0.4,
+                                            "rock": True}
+            ph.send_text(json.dumps({"type": "fire", "tilt": [1, 2]}))   # no power: not a shot
+            ph.send_text(json.dumps({"type": "fire", "tilt": [12, 20], "power": 0.7, "what": "rock"}))
+            assert until(stage, "fire") == {"type": "fire", "slot": 1, "tilt": [12.0, 20.0], "power": 0.7, "what": "rock"}
+            ph.send_text(json.dumps({"type": "fire", "tilt": [12, 20], "power": 3, "what": "nuke"}))
+            assert until(stage, "fire")["what"] == "shell"
+            ph.send_text(json.dumps({"type": "planets", "cmd": "explode"}))
+            ph.send_text(json.dumps({"type": "planets", "cmd": "start"}))
+            assert until(stage, "planets_cmd") == {"type": "planets_cmd", "slot": 1, "cmd": "start"}
+            stage.send_text(json.dumps({"type": "planets", "id": "pg1", "phase": "run", "round": 1, "rounds": 3,
+                                        "left": 170, "map": {}, "players": {}}))
+            st = until(ph, "planets")
+            assert st["phase"] == "run" and st["left"] == 170 and st["me"] is None       # not in this game: watches
+            stage.send_text(json.dumps({"type": "planets", "phase": "off"}))
+            assert until(ph, "planets") == {"type": "planets", "phase": "off"}
+            ph.send_text(json.dumps({"type": "fire", "tilt": [0, 0], "power": 0.5}))      # no page: goes nowhere
+            stage.send_text(json.dumps({"type": "planets", "id": "pg2", "phase": "lobby"}))
+            assert until(ph, "planets")["id"] == "pg2"
+    # the page closed: nobody is told about the game any more
+    assert R.HUB.planets_stage is None and R.HUB.planets_msg is None
+
+
+def test_an_old_app_has_no_cannon(client):
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, cid="old", app=20)["slot"] == 1
+            for _i in range(10):
+                lst = until(stage, "phones")["list"]
+                if lst:
+                    break
+            assert lst[0]["planets"] is False and lst[0]["gun"] is True
+
+
+class Box:
+    """A stage's outbox that keeps what it is sent."""
+    def __init__(self):
+        self.got = []
+
+    def put(self, msg):
+        self.got.append(msg)
+
+    def reacts(self):
+        return [m for m in self.got if m["type"] == "react"]
+
+
+def test_reactions_go_to_the_player_pages():
+    """A guest's reaction reaches every player page (not a game's); one of them sounds the applause; a sender is held
+    to 5 at once."""
+    hub = H.Hub(lambda song: None)
+    playing, paused, game = Box(), Box(), Box()
+    for b in (playing, paused, game):
+        hub.join_stage(b)
+    assert not hub.react("phone:a", "heart", "Аня")                 # no player page yet: nobody to show it
+    hub.report({"song": 5, "pos": 1.0, "playing": True}, playing)
+    hub.report({"song": 5, "pos": 0.0, "playing": False}, paused)
+    assert hub.react("phone:a", "clap", "Аня", "#ff5c8a")
+    assert playing.reacts() == [{"type": "react", "kind": "clap", "name": "Аня", "color": "#ff5c8a", "sound": True}]
+    assert [m["sound"] for m in paused.reacts()] == [False] and game.reacts() == []
+    assert not hub.react("phone:a", "nuke", "Аня")
+    assert sum(hub.react("guest:10.0.0.7", "heart", "Боря") for _ in range(10)) == 5    # a burst, the rest dropped
+    assert hub.react("phone:a", "fire", "Аня")                       # another sender has its own allowance
+    hub.leave_stage(playing)
+    assert hub.react("phone:a", "clap", "Аня") and paused.reacts()[-1]["sound"] is True   # the one left sounds it
+    hub.close()
+
+
+def test_a_phone_reacts_on_the_player(client):
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "playback", "song": 3, "pos": 0, "playing": False}))
+        for _i in range(100):                                        # the page counts as a player once it reports
+            if R.HUB.player_stages:
+                break
+            time.sleep(0.01)
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, cid="r", name="Аня", app=22)["slot"] == 1
+            ph.send_text(json.dumps({"type": "react", "kind": "laugh"}))
+            assert until(stage, "react") == {"type": "react", "kind": "laugh", "name": "Аня", "color": H.COLORS[0],
+                                             "sound": True}
+
+
+def test_spectators_join_without_a_microphone():
+    """A spectator takes no microphone's place: more of them than microphones, a stable number each, a limit."""
+    hub = H.Hub(lambda song: None)
+    for i in range(H.MAX_PHONES):
+        assert isinstance(hub.join_phone(f"m{i}", "Певец", None), H.PhoneSession)
+    assert isinstance(hub.join_phone("m9", "Ещё", None), str)            # the microphones are full…
+    a = hub.join_fan("fa", "", None)
+    b = hub.join_fan("fb", "Боря", None)
+    assert isinstance(a, H.FanSession) and (a.num, a.key, a.name) == (1, "f1", "Зритель 1")   # … the audience is not
+    assert (b.num, b.name) == (2, "Боря") and a.color != b.color
+    assert hub.phones_msg()["fans"] == 2 and len(hub.phones_msg()["list"]) == H.MAX_PHONES
+    hub.leave_fan(a)
+    assert hub.join_fan("fa", "", None).num == 1                            # back: the same number
+    for i in range(H.MAX_FANS - 2):
+        assert isinstance(hub.join_fan(f"x{i}", "", None), H.FanSession)
+    assert isinstance(hub.join_fan("late", "", None), str)                  # the screen has its limit too
+    assert isinstance(hub.join_fan("fb", "Боря", None), H.FanSession)       # one already in comes back
+    hub.close()
+
+
+def test_spectators_hear_which_games_are_open():
+    """A spectator's app (3.3+) is told which game pages are open — on joining, and when one opens or closes, not with
+    every state — so it can take a player's place to play; an older app is not."""
+    hub = H.Hub(lambda song: None)
+    new, old, race, planets, turkeys = Box(), Box(), Box(), Box(), Box()
+    hub.join_fan("fn", "", new, app=H.GAMES_APP)
+    hub.join_fan("fo", "", old, app=H.GAMES_APP - 1)
+
+    def games(box):
+        return [m for m in box.got if m["type"] == "games"]
+
+    def g(**kw):
+        return {"type": "games", "race": None, "hunt": None, "planets": None, "turkeys": None, **kw}
+
+    assert games(new) == [g()]
+    hub.race_update(race, {"id": "r1", "phase": "lobby"})
+    hub.race_update(race, {"id": "r1", "phase": "run"})               # its state again: nothing new
+    assert games(new)[1:] == [g(race="r1")]
+    hub.planets_update(planets, {"phase": "lobby"})                   # no id: the game's name stands for it
+    assert games(new)[-1] == g(race="r1", planets="planets")
+    hub.race_end(race)
+    assert games(new)[-1] == g(planets="planets")
+    hub.turkeys_update(turkeys, {"id": "t1", "phase": "lobby"})
+    assert games(new)[-1] == g(planets="planets", turkeys="t1")
+    hub.leave_stage(turkeys)                                          # the page closed
+    assert games(new)[-1] == g(planets="planets")
+    late = Box()
+    hub.join_fan("fl", "", late, app=H.GAMES_APP)                      # joins with a game open: told at once
+    assert games(late) == [g(planets="planets")]
+    assert games(old) == []
+    hub.close()
+
+
+def test_turkeys_state_is_cleaned():
+    st = H.turkeys_state({"phase": "x", "id": "t" * 99,
+                          "players": {"1": {"place": 9, "need": "fly", "note": 47.25, "zone": "own", "flock": 2,
+                                            "strays": 1, "in": 0, "done": 0, "time": 61.27},
+                                      "2": {"need": "jump", "zone": "loud", "note": "x"}, "7": {}, "y": {}}})
+    assert st["phase"] == "lobby" and len(st["id"]) == 40 and st["n"] == 2
+    assert st["players"][1] == {"place": 4, "need": "wait", "note": 47.2, "zone": "own", "flock": 2, "strays": 1,
+                                "in": 0, "done": False, "time": 61.3}
+    assert st["players"][2]["need"] == "jump" and st["players"][2]["zone"] is None and st["players"][2]["note"] is None
+    out = H.turkeys_for(st, 2)
+    assert out["type"] == "turkeys" and out["me"]["need"] == "jump" and "players" not in out
+    assert H.turkeys_for(st, 3)["me"] is None
+
+
+def test_turkeys_page_hears_the_phones_and_tells_them_their_line(client):
+    """The turkey race listens to every phone's voice (the phones are not told it is a warm-up), tells each phone its
+    flock's line, takes a phone's start button, and lets the phones go when it closes."""
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "listen", "slot": None, "for": "turkeys"}))
+        stage.send_text(json.dumps({"type": "turkeys", "id": "tk1", "phase": "lobby",
+                                    "players": {"1": {"need": "walk", "note": 50, "flock": 3}}}))
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, app=26)["slot"] == 1
+            st = until(ph, "turkeys")                                    # the game already on: told at once
+            assert st["id"] == "tk1" and st["me"]["need"] == "walk" and st["me"]["note"] == 50
+            assert list(R.HUB.listeners.values()) == [(None, "turkeys")]
+            assert R.HUB.voice_wanted(1) and not R.HUB.voice_wanted(1, "warmup")
+            ph.send_text(json.dumps({"type": "turkeys", "cmd": "fly"}))
+            ph.send_text(json.dumps({"type": "turkeys", "cmd": "start"}))
+            assert until(stage, "turkeys_cmd") == {"type": "turkeys_cmd", "slot": 1, "cmd": "start"}
+            stage.send_text(json.dumps({"type": "turkeys", "phase": "off"}))
+            assert until(ph, "turkeys") == {"type": "turkeys", "phase": "off"}
+    assert R.HUB.turkeys_stage is None and R.HUB.turkeys_msg is None and not R.HUB.listeners
+
+
+def test_shaker_lighter_and_applause_go_to_the_player_pages():
+    hub = H.Hub(lambda song: None)
+    page, game = Box(), Box()
+    hub.join_stage(page)
+    hub.join_stage(game)
+    hub.report({"song": 5, "pos": 1.0, "playing": True}, page)
+    assert hub.fan("fan:a", "f1", "Аня", "#fff", {"type": "shake", "s": 7})
+    assert hub.fan("fan:a", "f1", "Аня", "#fff", {"type": "light", "on": True, "a": -200})
+    assert hub.fan("fan:a", "f1", "Аня", "#fff", {"type": "cheer", "e": 0.456})
+    assert not hub.fan("fan:a", "f1", "Аня", "#fff", {"type": "cheer"})     # no strength: nothing
+    assert not hub.fan("fan:a", "f1", "Аня", "#fff", {"type": "wave"})
+    got = [m for m in page.got if m["type"] == "fan"]
+    base = {"type": "fan", "id": "f1", "name": "Аня", "color": "#fff", "sound": True}
+    assert got == [{**base, "what": "shake", "s": 1.0}, {**base, "what": "light", "on": True, "a": -90.0},
+                   {**base, "what": "cheer", "e": 0.46}]
+    assert not [m for m in game.got if m["type"] == "fan"]                  # not a player page
+    sent = sum(hub.fan("phone:b", "p1", "Боря", None, {"type": "shake", "s": 0.5}) for _ in range(30))
+    assert sent == H.LIMITS["shake"][0]                                     # a burst, the rest dropped…
+    assert hub.fan("phone:b", "p1", "Боря", None, {"type": "light", "on": False})   # … an end always goes
+    for _ in range(10):
+        hub.fan("phone:b", "p1", "Боря", None, {"type": "cheer", "e": 1})
+    assert hub.fan("phone:b", "p1", "Боря", None, {"type": "cheer", "e": 0})
+    assert page.got[-1]["what"] == "cheer" and page.got[-1]["e"] == 0
+    hub.close()
+
+
+def test_a_spectator_phone_on_the_player(client):
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "playback", "song": 3, "pos": 0, "playing": True}))
+        for _i in range(100):
+            if R.HUB.player_stages:
+                break
+            time.sleep(0.01)
+        with client.websocket_connect("/ws/phone") as ph:
+            # a spectator's hello has no sample rate: it sends no sound
+            ph.send_text(json.dumps({"type": "hello", "proto": 1, "id": "s1", "name": "", "app": 22, "fan": True}))
+            w = json.loads(ph.receive_text())
+            assert w == {"type": "welcome", "fan": True, "slot": 0, "num": 1, "color": H.FAN_COLORS[0],
+                         "name": "Зритель 1"}
+            assert until(stage, "phones")["fans"] == 1
+            ph.send_text(json.dumps({"type": "react", "kind": "heart"}))
+            assert until(stage, "react")["name"] == "Зритель 1"
+            ph.send_text(json.dumps({"type": "name", "name": "Аня"}))
+            ph.send_text(json.dumps({"type": "shake", "s": 0.8}))
+            m = until(stage, "fan")
+            assert (m["id"], m["name"], m["what"], m["s"]) == ("f1", "Аня", "shake", 0.8)
+            assert R.HUB.status()["fans"] == [{"num": 1, "name": "Аня", "app": 22}]
+        assert until(stage, "phones")["fans"] == 0
+
+
+def test_the_room_rates_a_song():
+    """The page opens a vote at a song's end: the phones (not the one that sang), the spectators and the /party pages
+    give 1–5 stars, the page sees the tally and the result, so do the phones."""
+    hub = H.Hub(lambda song: None, lambda song: f"Artist — Song {song}")
+    page, other = Box(), Box()
+    hub.join_stage(page)
+    hub.join_stage(other)
+    assert not hub.vote_open(page, {"song": 4, "singers": []})            # nobody to vote: the page goes on
+    assert page.got[-1] == {"type": "vote", "phase": "skip"}
+    singer, mic, old = Box(), Box(), Box()
+    hub.join_phone("m1", "Маша", singer, app=H.VOTE_APP)
+    hub.join_phone("m2", "Петя", mic, app=H.VOTE_APP)
+    hub.join_phone("m3", "Старый", old, app=H.VOTE_APP - 1)               # an app that cannot vote: not asked
+    fan = Box()
+    hub.join_fan("f1", "Оля", fan, app=H.VOTE_APP)
+    assert hub.vote_open(page, {"song": 4, "singers": [{"slot": 1, "name": "Маша"}, "junk", {"slot": 9}]})
+    opened = page.got[-1]
+    assert (opened["phase"], opened["voters"], opened["n"], opened["avg"]) == ("open", 2, 0, None)
+    vid = opened["id"]
+    assert [m for m in other.got if m["type"] == "vote"] == []             # another tab: not its vote
+    assert [m for m in old.got if m["type"] == "vote"] == []
+    sv, mv, fv = (next(m for m in b.got if m["type"] == "vote") for b in (singer, mic, fan))
+    assert sv["sang"] is True and mv["sang"] is False and fv["sang"] is False
+    assert fv["title"] == "Artist — Song 4" and fv["singers"] == ["Маша"] and fv["mine"] == 0
+    assert not hub.vote_cast("phone:m1", 1, vid, 5)                         # the singer does not rate itself
+    assert not hub.vote_cast("phone:m2", 2, "v0", 5)                        # not this vote
+    assert not hub.vote_cast("phone:m2", 2, vid, 6) and not hub.vote_cast("phone:m2", 2, vid, True)
+    assert hub.vote_cast("phone:m2", 2, vid, 3)
+    assert hub.vote_cast("phone:m2", 2, vid, 4)                             # changed its mind: one vote
+    assert hub.vote_cast("fan:f1", None, vid, 5)
+    tally = page.got[-1]
+    assert (tally["phase"], tally["n"], tally["avg"], tally["dist"], tally["voters"]) == ("tally", 2, 4.5, [0, 0, 0, 1, 1], 2)
+    g = hub.vote_guest("10.0.0.7")                                          # a /party page: one more who can vote
+    assert (g["id"], g["title"], g["mine"]) == (vid, "Artist — Song 4", 0)
+    assert hub.vote_cast("guest:10.0.0.7", None, vid, 1)
+    assert hub.vote_guest("10.0.0.7")["mine"] == 1 and page.got[-1]["voters"] == 3
+    late = Box()
+    hub.join_fan("f2", "", late, app=H.VOTE_APP)                            # joins during the vote: sees it
+    assert next(m for m in late.got if m["type"] == "vote")["id"] == vid
+    hub.vote_close(other)                                                   # not its vote: nothing
+    assert hub.vote is not None
+    hub.vote_close(page)
+    assert page.got[-1] == {"type": "vote", "phase": "closed", "id": vid, "n": 3, "avg": 3.33, "dist": [1, 0, 0, 1, 1]}
+    assert fan.got[-1] == singer.got[-1] == {"type": "vote", "phase": "closed", "id": vid, "n": 3, "avg": 3.33}
+    assert not hub.vote_cast("fan:f1", None, vid, 2)                        # over
+    assert hub.vote_guest("10.0.0.7") == {"id": None, "last": {"id": vid, "title": "Artist — Song 4", "n": 3, "avg": 3.33}}
+    hub.close()
+
+
+def test_a_vote_ends_with_its_page_or_the_next_one():
+    hub = H.Hub(lambda song: None)
+    a, b, fan = Box(), Box(), Box()
+    hub.join_stage(a)
+    hub.join_stage(b)
+    hub.join_fan("f1", "", fan, app=H.VOTE_APP)
+    assert hub.vote_open(a, {"song": 1})
+    first = a.got[-1]["id"]
+    assert hub.vote_open(b, {"song": 2})                                    # another page's song ended: one at a time
+    assert a.got[-1]["phase"] == "closed" and a.got[-1]["id"] == first
+    second = b.got[-1]["id"]
+    assert second != first
+    hub.leave_stage(b)                                                      # the page closed: the vote ends
+    assert hub.vote is None and fan.got[-1] == {"type": "vote", "phase": "closed", "id": second, "n": 0, "avg": None}
+    assert hub.vote_open(a, {"song": 3})
+    hub.vote.until -= H.VOTE_S + H.VOTE_LATE + 1                            # its page never closed it
+    assert hub.vote_guest("10.0.0.9")["id"] is None and hub.vote is None
+    hub.close()
+
+
+def test_phones_vote_over_the_socket(client):
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        with client.websocket_connect("/ws/phone") as fan:
+            fan.send_text(json.dumps({"type": "hello", "proto": 1, "id": "s1", "name": "Оля", "app": 23, "fan": True}))
+            assert json.loads(fan.receive_text())["type"] == "welcome"
+            stage.send_text(json.dumps({"type": "vote", "cmd": "open", "song": 7, "singers": []}))
+            opened = until(stage, "vote")
+            assert opened["phase"] == "open" and opened["voters"] == 1
+            v = until(fan, "vote")
+            assert (v["id"], v["title"], v["sang"]) == (opened["id"], "Song 7", False)
+            fan.send_text(json.dumps({"type": "vote", "id": v["id"], "stars": 5}))
+            t = until(stage, "vote")
+            assert (t["phase"], t["n"], t["avg"]) == ("tally", 1, 5)
+            stage.send_text(json.dumps({"type": "vote", "cmd": "close"}))
+            assert until(stage, "vote")["phase"] == "closed"
+            assert until(fan, "vote") == {"type": "vote", "phase": "closed", "id": v["id"], "n": 1, "avg": 5}

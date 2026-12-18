@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the room's rating of the song that just ended (VotePrompt): 5 stars while it is open, then the room's average -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/reacts_bg"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingLeft="20dp"
+    android:paddingTop="22dp"
+    android:paddingRight="20dp"
+    android:paddingBottom="18dp">
+
+    <TextView
+        android:id="@+id/vote_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="#E8EAF0"
+        android:textSize="21sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/vote_song"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textColor="#8B90A0"
+        android:textSize="14sp" />
+
+    <LinearLayout
+        android:id="@+id/vote_stars"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/vote_1" style="@style/VoteStar" />
+        <TextView android:id="@+id/vote_2" style="@style/VoteStar" />
+        <TextView android:id="@+id/vote_3" style="@style/VoteStar" />
+        <TextView android:id="@+id/vote_4" style="@style/VoteStar" />
+        <TextView android:id="@+id/vote_5" style="@style/VoteStar" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/vote_avg"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="#FFC23D"
+        android:textSize="44sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/vote_note"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:textColor="#8B90A0"
+        android:textSize="14sp" />
+</LinearLayout>

@@ -20,9 +20,19 @@ one Windows computer: no cloud, no subscription, no graphics card.
 - **Guests pick songs from their own phones** by a QR code and join the queue. Nothing to install.
 - **Phones as microphones.** Up to 4 people sing into Android phones: each voice is drawn over the notes, and every
   singer gets a score at the end of the song.
+- **The audience and reactions.** Those waiting their turn send hearts and applause to the screen (👏 sounds an
+  ovation from the speakers), shake their phones like maracas, sway a "lighter" to a slow song, and rate each song
+  from 1 to 5 when it ends. Any number of spectators, besides the 4 microphones.
 - **Easy fixes.** If the lyrics drift away from the music, move them in the editor — a line at a time or the whole rest
   of the song at once.
 - **A warm-up** before singing: exercises, a tuner and a history of your sessions.
+- **Four party games** for those who don't feel like singing, with the phone as the controller:
+  - **Voice Race**: the phone is a steering wheel, and a car moves only while its driver holds the note on the screen.
+  - **Hunt**: the phone is a gun, flying fish leap across the TV; a reload is the phone's camera turned to the screen.
+  - **Planets**: everyone has a cannon on a planet of their own, the shells fly in arcs pulled by the planets and
+    asteroids; you aim by turning the phone like a steering wheel.
+  - **Turkey Trot**, played by voice alone: "bo-bo-bo" drives a flock of turkeys down the lane, a higher note jumps
+    the hay, long "oo-ooh" strokes swim the pond, a long "oo-oo-oo" calls the strays.
 - The interface is in English and Russian.
 
 ## Contents
@@ -37,7 +47,8 @@ one Windows computer: no cloud, no subscription, no graphics card.
 - [Singing](#singing): [the player](#the-player) · [backgrounds](#backgrounds) · [library](#library) ·
   [playlists](#playlists-and-favorite-artists) · [warm-up](#warm-up)
 - [Guests and the PIN](#guests-and-the-pin)
-- [Phone as a microphone](#phone-as-a-microphone)
+- [Phone as a microphone](#phone-as-a-microphone) · [the audience and reactions](#the-audience-and-reactions)
+- [Games](#games): [Voice Race](#voice-race) · [Hunt](#hunt) · [Planets](#planets) · [Turkey Trot](#turkey-trot)
 - [Interface language](#interface-language)
 - [Under the hood](#under-the-hood)
 - [License](#license)
@@ -78,7 +89,9 @@ For those without a mixer and microphones.
 1. Open the karaoke's address in the TV's browser (the address is in the tray app's window and at the top of the
    site). If the TV has no browser, connect a laptop or a computer to it with an HDMI cable.
 2. Start a song and press **📱** in the player: a QR code appears.
-3. Singers scan it, install the Cat RaOke app and press **Connect the phone**. Up to 4 phones at a time.
+3. Singers scan it, install the Cat RaOke app and press **Connect the phone**. Up to 4 microphones at a time; any
+   number of others can join as [spectators](#the-audience-and-reactions) to cheer the singers on and play the
+   [games](#games).
 
 Hold the phone like a microphone. The voice is not played through the speakers: the phone listens to the singer and
 the music, and the server draws each singer's voice over the notes and keeps the score. The phone works out every
@@ -366,11 +379,38 @@ Cat RaOke app for Android**, then **Connect the phone** — the app gets the ser
 the app: the singer appears under it on screen, and their best scores are kept separately. iPhone is not supported
 yet.
 
+**The app's main screen** (3.3), top to bottom: the connection (a light and the state, the name and the karaoke's
+address, "Connect" / "Disconnect"; while connected the name and address fold into a line, and "Change" opens them),
+then how the phone takes part, "Microphone" or "Spectator" (a pick works at once, even without disconnecting), and what
+it is doing now, and below, "Games": a game's tile lights up while that game is open on the karaoke screen.
+
 **Getting the app.** Download `karaoke-mic.apk` from the [latest release](https://github.com/yuri-parfentcov/cat-raoke/releases/latest) into the `data\app\` folder (the
 command is in the [installation steps](#steps)) and the `/app` page offers it to phones. Android 7.0 or newer.
 You can also build the app yourself: `.venv\Scripts\python tools\build_app.py` (needs JDK 17 and the Android SDK) puts
 the APK in place. Your own build is signed with your own key (made on the first build in `android\keystore\`; keep
 it), so it cannot be installed over the app from the release: uninstall that one on the phone first.
+
+<details>
+<summary><b>What each app version adds</b></summary>
+
+An older app still works as a microphone; the newer features need the version in the table. Update it from the QR
+code in the player (📱) or on a game's page.
+
+| App | Adds |
+|---|---|
+| 1.5 | the race's steering wheel |
+| 1.7 | the race car's engine as vibration |
+| 1.9 | the race's note played on the phone |
+| 2.0 | the hunt's gun |
+| 3.0 | the planets' cannon |
+| 3.1 | reactions, the Spectator role, maracas, lighter and ovation |
+| 3.2 | rating a song from 1 to 5 |
+| 3.3 | the new main screen; the hunt's "ammo crate" screen |
+| 3.4 | spectators join the games |
+| 3.5 | Turkey Trot: the phone shows which sound the flock needs |
+| 3.6 | the hunt and Turkey Trot fill the whole phone screen, without Android's status bar and buttons |
+
+</details>
 
 **How it works.** The phone streams its sound to the server over Wi-Fi. The server finds the pitch of the voice and,
 from the music the phone hears through the speakers, every delay on the way (Wi-Fi, TV, Bluetooth). On screen each
@@ -382,6 +422,193 @@ colour.
 like a microphone, close to your mouth. The phone does not amplify your voice — it is not a PA system.
 
 To test without a phone, `tools\virtual_phone.py` plays a singing phone (see the top of the file).
+
+### The audience and reactions
+
+While one sings, the others can cheer them on, from their phones straight to the screen (app 3.1 or newer).
+
+- **Reactions**: ❤️ 👏 🔥 😂 😮 👎 float up the right edge of the screen with the sender's name. 👏 sounds an ovation
+  from the speakers: the more claps at once, the bigger the crowd. Microphones have them too, and so does the guests'
+  `/party` page (no app needed).
+- **Spectator**, a role in the app: pick "Spectator" instead of "Microphone" on its main screen. The phone connects
+  without a microphone and takes no singer's place, so there can be any number of spectators (up to 50). After their
+  song a singer can pick "Spectator" to free the microphone without disconnecting.
+- **Spectators play too** (app 3.4): when a game is open on the karaoke screen, its tile lights up for a spectator
+  (and a "play" button on the maracas screen). Tap it: the phone takes a free player's place (there are 4, shared
+  with the microphones), opens the game, and becomes a spectator again when the game closes on the screen. If all 4
+  places are taken, the phone says so and stays a spectator.
+- **🎶 Maracas**: shake the phone to the beat. It sounds like maracas, both itself and from the karaoke's speakers
+  (each player in their own place, left to right), and on the karaoke screen the hits land on the song's notes (a
+  big ringed dot is on the beat). Bottom left, each maracas player's chip shows the share of hits on the beat.
+- **🔥 Lighter**: hold the phone up during a slow song and sway. The flashlight burns (or the screen, without one),
+  and on the karaoke screen your flame sways with your phone in a sea of lights.
+- **👏 Ovation**: shake the phone as hard as you can. The ovation meter on the left rises and applause sounds from the
+  speakers: the harder the whole room shakes, the louder. The song's results show how high the meter went and how many
+  reactions there were.
+- **⭐ The room's rating**: when a song has played (at least halfway), five stars pop up on the phones. Rate it from 1
+  to 5; you can change your mind while the vote is open. The spectators vote, so do the microphones that did not sing
+  this song and the guests on the `/party` page; whoever sang sees "The room is rating your singing" and then the
+  result. On the karaoke screen the results show the stars and the average, growing with each vote. The vote lasts 20
+  seconds and ends sooner once everyone has voted; in a playlist the next song starts after it. With nobody to vote,
+  there is no vote. Needs app 3.2.
+
+## Games
+
+For the guests who don't feel like singing, or for a break between songs. A game opens on the TV from **Games** in the
+menu. While it is open, the connected phones switch to its controller by themselves, and the game's tile lights up on
+the app's main screen. Up to 4 players: the 4 places are shared with the microphones, and a spectator takes a free one
+with a tap (app 3.4). No game asks you to swing the phone: it stays in your hands.
+
+| Game | The phone is | What you do | App |
+|---|---|---|---|
+| [Voice Race](#voice-race) | a steering wheel | tilt it to steer, hold the note to drive | 1.5+ |
+| [Hunt](#hunt) | a gun | point and tap to shoot, turn the camera to the TV to reload | 2.0+ |
+| [Planets](#planets) | a cannon's remote | drive with the stick, turn the phone to aim, wind the knob to set the range | 3.0+ |
+| [Turkey Trot](#turkey-trot) | a microphone | "bo-bo-bo", a higher note and long "oo" drive a flock of turkeys | any; 3.5+ shows hints |
+
+Every game starts with **Start** or Enter (all but the hunt, from a phone too); **Stop** (Esc) and **Restart** (R) are
+next to it, and so are the game's settings. The game screens fill the whole phone, without Android's status bar and
+buttons (a swipe from the edge shows them for a moment).
+
+### Voice Race
+
+![Voice Race: four cars on a winding track seen from above; on top the note to hold (D#) and every driver's voice drawn over it, with how far off each one is](docs/img/game-race.en.jpg)
+
+A game for up to 4 players on the **Race** page (on the TV). The track is seen from above and made up anew each time
+(**New track**; the same track number gives the same track again). The road is as wide as the number of players
+needs.
+
+- **The phone is the steering wheel.** Connect the phones as microphones (app 1.5 or newer): when the race page is
+  open, the app shows the wheel by itself. Hold the phone sideways in both hands and turn it; the **Forward** and
+  **Back** buttons on its screen pick the direction. Like a car's, the wheel unwinds by itself once you stop turning:
+  to steer on, tilt the phone further, or bring it back to level and tilt again (going back to level turns nothing).
+- **The voice is the gas.** The note to sing is shown on the TV and on the phone; any octave counts. The closer you are
+  to the note, the faster the car; when you stop, it rolls to a halt. A thin strip above the track shows the note and
+  draws every voice over it, like the notes in the player. The note changes every 20 seconds (10, 40 or never, in the
+  settings) and every phone plays it in its driver's hand (app 1.9+; a tap on the note on the wheel screen plays it
+  again before the race). If any racer's app is older, the TV plays it instead. While the note sounds, voices are not
+  counted.
+- **The phone vibrates like the car's engine** (app 1.7+): idling at 1000 rpm, and faster as the car speeds up (up to
+  6000); the voice revs it before the start. 📳 on the wheel screen turns it off. While the engine runs, the server
+  counts only sound clearly above the motor's hum, so the phone's own microphone does not take the motor for a voice.
+- **Several singers in one room**: each phone counts only its own singer. If another phone hears the same note much
+  louder, it is that phone's singer, not yours.
+- Off the road is slow sand, beyond it a barrier; get away from it with **Back**. The first to finish 3 laps wins.
+- Start with the **Start** button, the Enter key or Start on any phone. During a race **Stop** (Esc) takes the cars
+  back to the start, **Restart** (R) begins a new countdown. **Accuracy** (easy, normal, strict) sets how close to the
+  note counts as full gas, **Steering** (soft, normal, sharp) how sharply the car follows the tilt.
+- A phone with an older app (no wheel) is marked on the screen: update the app from the QR code on the race page.
+
+### Hunt
+
+![Hunt: flying fish over a pond, four players' crosshairs in their colours, the ammo crates with their stickers in the corners, each player's score and rounds at the bottom](docs/img/game-hunt.en.jpg)
+
+A game for up to 4 players on the **Hunt** page (on the TV): flying fish leap out of the pond in waves, whoever hits
+one first scores. 5 waves a round, 3, 5 or 7 rounds, each faster than the last; **Fish** (slow, normal, fast) sets how
+fast they fly and how long they wait to be shot. The cat from the logo waits through the countdown and pops out of the
+grass after every wave: "Yummy!" with a fish skeleton if all the fish were shot, "I'm hungry!" with an empty dashed
+fish if one got away.
+
+- **The phone is the gun** (app 2.0 or newer): when the hunt page is open, the app shows the gun by itself. Point the
+  phone's top edge at a fish — a crosshair in the player's colour follows it on the TV. Fire with a tap on the "fire
+  zone" at the bottom of the phone's screen (it is ringed with a dashed line) or a volume key; the phone kicks back.
+- **Three shots a magazine. To reload, turn the phone's back camera to the TV** (like taking a picture of it) and
+  hold still for a moment: the camera sees the four ammo crates in the corners of the screen, the phone clicks twice,
+  the magazine is full. The first reload also teaches the gun where the screen is, so load it before shooting. The
+  crates' stickers are what the camera looks for: nothing ever covers them.
+- Shoot from where you reloaded: if you walk across the room, reload again. A slight miss corrects itself a little
+  with every shot near a fish.
+- The phone's gun screen shows an "ammo crate": the camera's window (what it sees and how many crates it found:
+  "crates seen: 2 of 4" means the TV is not all in the picture, so step back or turn), the rounds in the magazine
+  ("2 of 3", "Loaded" / "Empty!" / "Not loaded") and how to reload. Below it is the fire zone, which says why the gun
+  does not fire when it does not (app 3.3).
+- **Crates** (large, medium, small) sets their size. The smaller the TV and the farther the sofa, the larger they
+  need to be: large ones work for a 43" TV from 3 m or a 55" from 3.5 m, medium ones for a 55" from 2.6 m, small ones
+  only up close and in good light. After a change everyone reloads.
+- **Full screen** moves the crates: everyone reloads after it. Start with **Start** or Enter, **Stop** (Esc),
+  **Restart** (R).
+- Nothing new is installed for it: the computer finds the stickers in the camera's frames itself, the phone sends a
+  black-and-white frame only while it reloads.
+
+### Planets
+
+![Planets: four planets in the corners with a cannon on each; shells in flight, an asteroid knocked off course with its dotted path and the cross where it will fall](docs/img/game-planets.en.jpg)
+
+A game for up to 4 players on the **Planets** page (on the TV): quarters of planets sit in the screen's corners, one
+per player, each with a self-propelled cannon on it. It is almost 3D: the planets are domes bulging toward you, a shell
+flies up in an arc toward the viewer and comes down anywhere on a surface — a slope, a top, behind an enemy's back.
+A shell's shadow on a planet shows where it is falling: see it, drive away.
+
+- **The phone is the cannon's remote** (app 3.0 or newer): while the page is open, the app shows the cannon by itself.
+  Hold the phone sideways. Nothing to switch: the stick on the left always drives the cannon over its planet and the
+  phone always aims, so you can drive and aim at once.
+- **Aim at a mark.** The phone, turned like a steering wheel, says which way. Hold it level and the arrow on the
+  phone's map points at the middle of the field, where the fight usually is. Turn it right (the right edge down) and
+  the arrow swings clockwise, left — anticlockwise: 2.5 degrees for every degree you turn it, up to 100° either way.
+  Leaning it toward or away from you does nothing, so hold it however is comfortable. If you'd rather hold it a
+  little crooked, **⟲ Level** takes the way you hold it now as straight. The map is wider than the TV — it includes
+  the space past its edges where a shell may fly.
+- **FIRE is a knob, like a volume knob**: put a finger on it and turn — the aim mark moves out from the cannon that
+  way (clockwise farther, back nearer; three quarters of a turn reaches across the field, the phone clicks with
+  vibration); lift the finger to shoot. Every shot starts from zero. Changed your mind — slide the finger far off the
+  knob and lift it. Reloading takes 2.5 s; a shot let go during the reload goes by itself as soon as the cannon is
+  ready.
+- The game picks the arc by itself: the shell flies up toward you and comes down on the mark. The planets bend its
+  path (the **Gravity** setting: weak, normal, strong), but the aim allows for that. The asteroids do not: they pull
+  the shell off the mark — and the target may drive away while the shell flies. **Hint** sets what else the phone
+  shows besides the mark: nothing, the start of the shell's path or all of it (with the asteroids' pull).
+- Both the blast and the shrapnel hurt; a direct hit hurts more. You can hit yourself too.
+- **Asteroids fly by on their own**, in from past the screen's edges, each at its own speed and size. They pull the
+  shells toward themselves (the bigger, the harder), so a shot may be carried aside; the full path on the phone
+  allows for that.
+- **☄ Your own asteroid** (two a round) flies like a shell but stops right over the aim mark and pulls shells too:
+  use it as a shield or to bend a shot. A shell that crosses an asteroid on the screen — any asteroid, your own too, at
+  whatever height it hangs — hits it and explodes in the air.
+- **Knock an asteroid down onto a planet.** A shell that hits an asteroid pushes it the way the shell was flying; a big
+  one barely moves, so it takes several hits (its mass grows with the cube of its size). A pushed asteroid drifts on in
+  a straight line, shown on the TV as a dotted course; if it is heading into a planet, the line turns that planet's
+  colour and a cross marks where it will fall. Once it is over a planet and moving toward its middle fast enough, it
+  falls and hits far harder than a shell — the bigger, the harder (the damage counts for whoever pushed it last). The
+  other side can shoot it off course. A small asteroid is not pushed: one hit and it crumbles. Aim at an asteroid by
+  putting the mark on it or on its way ahead: the shell is then aimed at its height.
+- **Craters**: wherever a shell or an asteroid comes down, a crater is left. A cannon drives slower through it, and
+  the more hits in one crater, the deeper it gets and the slower it is to cross (the deepest are nearly a crawl).
+- The last cannon standing wins the round (or the healthiest one after 3 minutes). Play 3, 5 or 7 rounds; the final
+  places go by wins, then by damage dealt.
+- A lone player practises on a target rolling about the second planet. Before the start you can drive and shoot to
+  warm up. Start with **Start**, Enter or from a phone; **Stop** (Esc), **Restart** (R).
+
+### Turkey Trot
+
+![Turkey Trot: four lanes with a flock of three turkeys each, hay bales, ponds and a grain bed; left of each lane the voice meter, above each flock the sound it needs now](docs/img/game-turkeys.en.jpg)
+
+A game for up to 4 players on the **Turkey Trot** page (on the TV), played **by voice alone**: the phone is just a
+microphone, any version of the app will do (3.5 and later also give hints). Everyone has a lane and a flock of three
+turkeys; the winner is the one whose **whole** flock crosses the finish first: the last turkey counts, not the first.
+
+- **Your note** is the one you usually say "bo-bo" on. The turkeys learn it at the start (the warm-up screen shows
+  "voice learnt"), and everything is measured from it, so a high and a low voice play alike.
+- **🚶 Walk**: "bo-bo-bo" on your note, each syllable a step, the faster the quicker. Holding "o-o-o" just stamps.
+- **⤴ Hay**: in front of a bale, jump to a note clearly above yours (3 semitones or more) and the turkeys hop over.
+  Too early, or with no bale near, they hop on the spot with a question mark; walking into a bale gets a squawk.
+- **🏊 Pond**: long strokes on your note, "oo-ooh… oo-ooh". Quick "bo"s in the water only splash.
+- **📣 Gather**: with no commands the turkeys wander off to peck after three seconds. Hold a long "oo-oo-oo" in your
+  own voice and they come running. No need to sing lower, though a long note below yours calls them too.
+- **🌾 Grain bed**: on the grain they peck at once, so don't stop talking for a second.
+- Anything that is none of the commands (a note between yours and a command) the turkeys don't understand: they gobble
+  "Gobble-gobble?!" and question marks fly. Left of each lane, a voice meter shows where your note is now and where the
+  jump zone is.
+- A flock keeps together: those ahead wait for the stragglers, and while some are in the pond the rest stamp on the
+  bank.
+- **The phone gives hints** (app 3.5): in big letters, which sound the flock needs now ("bo-bo-bo", "Higher!",
+  "oo-ooh…", "oo-oo-oo, long", "Keep talking!"), how the screen heard the last syllable (your note / higher / lower / not
+  understood) and how many turkeys are with the flock, wandered off and home. A spectator can play too, taking a
+  free place as in the other games.
+- Other voices don't get in the way: when another phone hears the same note much louder, it is its owner's voice.
+- The race ends 40 seconds after the first flock gets home. The results show the times, how often the turkeys didn't
+  understand and how often they wandered off. The course is new every time (**New track**), short, normal or long;
+  **Accuracy** sets how exactly the notes must be hit. Start with **Start**, Enter or from a phone; **Stop** (Esc),
+  **Restart** (R), **New track** (N).
 
 ## Interface language
 
@@ -478,8 +705,10 @@ karaoke/
   lyrics_edit.py     editing words and line timing, version history
   pipeline/          processing: prepare (orchestration), fetch (yt-dlp, files), usdb, separate, transcribe
                      (UltraSinger), assemble, realign (re-time from text), worker (the queue and the inbox folder)
-  web/               the site: FastAPI + Jinja2 + htmx; presence.py — who is connected; pin.py — the PIN
-  live/              phone microphones: voice pitch, sync by the music, /ws/phone, /ws/stage
+  web/               the site: FastAPI + Jinja2 + htmx; presence.py — who is connected; pin.py — the PIN;
+                     race.py, hunt.py, planets.py, turkeys.py — the games' pages (the games run in static/*.js)
+  live/              phone microphones: voice pitch, sync by the music, /ws/phone, /ws/stage; the race relay;
+                     the hunt's guns (hunt.py: the crates' stickers in a camera frame → the aim)
   control/           the tray app (Qt) and its API on 127.0.0.1:8090
   i18n/              interface languages
 android/             the phone app (Kotlin); android/keystore/ — the signing key (not in git)
@@ -487,6 +716,9 @@ tools/               build_app.py — build the APK; virtual_phone.py — test w
                      readme_screens.py — the README's screenshots, taken on a demo library
 docs/                the README's pictures; diagrams.py draws the diagrams
 branding/            the logo and icon; make_assets.py makes every picture from them
+                     (hunt/: the hunt's cat, fish and reeds; make_hunt_assets.py cuts them for the game;
+                     turkeys/: the turkeys, the course and the cat judge, make_turkeys_assets.py;
+                     turkeys/sounds/: real turkey calls, public domain and CC0, make_turkeys_sounds.py)
 ```
 
 </details>

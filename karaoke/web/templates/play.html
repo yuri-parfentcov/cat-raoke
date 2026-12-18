@@ -19,6 +19,7 @@
   <canvas class="bg-layer" id="bg-cmus"></canvas>
   <div class="shade"></div>
 </div>
+<canvas class="lights" id="lights" aria-hidden="true"></canvas>
 
 <div class="bar">
   {% if playlist %}<a class="btn small" href="/playlists?pl={{ playlist.id }}">←</a>
@@ -62,6 +63,9 @@
 </div>
 <div class="hint">{{ _("Пробел — пауза · ←/→ — ±5 с · K — вокал · F — весь экран") }}</div>
 
+<div class="reacts" id="reacts" aria-hidden="true"></div>
+<div class="band" id="band" hidden></div>
+<div class="cheer" id="cheer" title="{{ _('Овации: зрители трясут телефоны') }}"><span>👏</span><i></i></div>
 <div class="overlay" id="join" hidden>
   <div class="card">
     <h2>📱 {{ _("Телефон как микрофон") }}</h2>
@@ -75,12 +79,15 @@
   <div class="card">
     <h2>{{ _("Итоги") }}</h2>
     <div id="results-rows"></div>
+    <div class="vote" id="results-vote" hidden><div class="q"></div><div class="vrow"><span class="stars"><span class="vstar-dim">★★★★★</span><span class="vstar-lit">★★★★★</span></span><b class="avg"></b></div><div class="n"></div></div>
+    <p class="room" id="results-room" hidden></p>
     <p class="next" id="results-next"></p>
     <button class="btn" id="results-close" type="button">{{ _("Закрыть") }}</button>
   </div>
 </div>
 <audio id="a_orig" preload="none" src="/media/{{ song.id }}/original" hidden></audio>
 <audio id="a_inst" preload="none" src="/media/{{ song.id }}/instrumental" hidden></audio>
+<script src="{{ asset('crowd.js') }}"></script>
 <script src="{{ asset('play.js') }}"></script>
 <script src="/static/hb.js" defer></script>
 </body>

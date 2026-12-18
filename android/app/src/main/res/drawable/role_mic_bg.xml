@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the "microphone" role tile: lit while it is the phone's role (View.isActivated) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <solid android:color="#3A1C2B" />
+            <stroke android:width="2dp" android:color="#FF4D8D" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <solid android:color="#22263A" />
+            <stroke android:width="2dp" android:color="#22263A" />
+        </shape>
+    </item>
+</selector>

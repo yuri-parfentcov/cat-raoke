@@ -1,0 +1,7 @@
+Exactly the same picture as the reference — the same cat, the same pose, the same raised paw, the same paw on the belly, the same face, colors, lines and proportions — with one change: the fish skeleton is gone. In its place, hanging from the raised paw exactly where the skeleton was and the same size, there is only an empty dashed outline of a whole fish: the silhouette of a fish (head, body, tail fin) traced with a dashed near-black line, short even dashes, nothing inside it, completely empty and transparent inside — showing that the fish is not there.
+
+Flat vector style as in the reference. Transparent background: no glow, no ground, no shadow, no frame, no text.
+
+
+# images: branding/hunt/cat_hit.png
+# model: gpt-image-2.6-sunburst, size: 1024x1024

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- reactions on the karaoke screen: the main screen and the spectator's -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/reacts_bg"
+    android:orientation="horizontal"
+    android:padding="4dp">
+
+    <TextView
+        android:id="@+id/react_heart"
+        style="@style/React"
+        android:contentDescription="@string/react_heart"
+        android:text="❤️" />
+
+    <TextView
+        android:id="@+id/react_clap"
+        style="@style/React"
+        android:contentDescription="@string/react_clap"
+        android:text="👏" />
+
+    <TextView
+        android:id="@+id/react_fire"
+        style="@style/React"
+        android:contentDescription="@string/react_fire"
+        android:text="🔥" />
+
+    <TextView
+        android:id="@+id/react_laugh"
+        style="@style/React"
+        android:contentDescription="@string/react_laugh"
+        android:text="😂" />
+
+    <TextView
+        android:id="@+id/react_wow"
+        style="@style/React"
+        android:contentDescription="@string/react_wow"
+        android:text="😮" />
+
+    <TextView
+        android:id="@+id/react_boo"
+        style="@style/React"
+        android:contentDescription="@string/react_boo"
+        android:text="👎" />
+</LinearLayout>

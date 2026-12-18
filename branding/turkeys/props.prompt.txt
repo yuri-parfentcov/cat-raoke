@@ -1,0 +1,10 @@
+Props for a 2D farm game, two objects side by side with plenty of empty space between them, each centered in its own half of the picture, both drawn at the same scale.
+
+Left: a rectangular straw hay bale, seen from the front and a little from above so both its front face and its top are visible, golden yellow straw with darker strands, tied around with two red twines.
+Right: a burlap grain sack slumped on its side with its mouth open toward the viewer, a small heap of golden wheat grain and yellow corn kernels spilling out in front of it.
+
+Use the reference image only for its drawing style and palette — do not draw the cat. Flat vector style: bold simple shapes, thick near-black #12141A outlines, at most one soft highlight per shape. Transparent background: no ground, no glow, no shadow, no grid lines, no text.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1536x1024

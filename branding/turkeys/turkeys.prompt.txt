@@ -1,0 +1,11 @@
+A sprite sheet for a 2D game: 6 frames of the same cartoon turkey, laid out as a 3 by 2 grid — each frame centered in its own sixth of the picture with empty space around it, the turkey the same size and its body in the same place in every frame. Side view, the turkey faces right.
+
+The turkey: a cute chubby farm turkey — a round body of warm chestnut brown with darker brown feather scallops, a fanned tail of brown feathers with cream bands and hot pink #FF4D8D tips, a small bluish-white head with a bright red wattle and snood, one big round eye with a white shine, a short yellow-orange beak, two thin orange legs with three toes each.
+Top left: walking — the left leg stepping forward, the right leg back. Top middle: walking — the right leg stepping forward, the left leg back. Top right: pecking — the neck bent down so the beak touches the ground in front of the feet, tail raised. Bottom left: gobbling loudly — head thrown up, beak wide open, wattle swinging, wings lifted a little from the body, tail fanned wide. Bottom middle: jumping — up in the air, both wings spread wide and flapping, legs tucked up under the body. Bottom right: confused — standing on both legs, head tilted to one side, the eye rolled up, beak a little open.
+Apart from the legs, wings, neck and head as described, the six turkeys are identical.
+
+Use the reference image only for its drawing style and palette — do not draw the cat. Flat vector style: bold simple shapes, thick near-black #12141A outlines, at most one soft highlight per shape. Transparent background: no ground, no glow, no shadow, no grid lines, no text, no question marks, no music notes.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1536x1024

@@ -1,0 +1,9 @@
+A sprite for a 2D game: the cat from the reference image — exactly the same character as in the reference image: a cream-white cat with hot-pink patches on the head and back, pink ear insides, pink whisker marks on the cheeks, a pink-and-white striped tail, a violet collar with a pink star. No microphone, no music notes, no text, no letters.
+
+Pose: the cat sits calmly on its haunches facing the viewer, front paws neatly together, tail curled around the paws, eyes open, looking up and a little to the side expectantly, a small patient smile — waiting for the game to start. The whole cat is visible, centered, filling about 85% of the picture's height.
+
+Same flat vector style as the reference: bold simple shapes, thick near-black outlines, palette hot pink #FF4D8D, electric violet #7C5CFF, warm white #FFF8F0, near-black #12141A, at most one soft highlight per shape. Transparent background: no glow, no ground, no shadow, no frame.
+
+
+# images: branding/logo/cat-raoke_3.png
+# model: gpt-image-2.6-sunburst, size: 1024x1024

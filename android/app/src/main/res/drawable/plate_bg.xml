@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the hunt's ammo crate: a dark plate on the wood, so the text reads -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#B31A120B" />
+    <corners android:radius="10dp" />
+</shape>

@@ -1,0 +1,54 @@
+/* Планеты (templates/planets.html, static/planets.js): space over the whole screen, a planet in each corner. */
+body.planets { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: #03040c; color: #e8eaf0; }
+.pl-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #121522; border-bottom: 1px solid #23283a; flex-wrap: wrap; }
+.pl-title { font-weight: 800; font-size: 1.15rem; }
+.pl-round { color: #c9ccd6; font-size: .95rem; font-weight: 700; }
+.pl-sp { flex: 1; }
+.pl-bar label { font-size: .9rem; color: #c9ccd6; white-space: nowrap; }
+.pl-bar select { margin-left: 4px; width: auto; }
+.pl-bar .btn.pl-stop { background: #3a1f28; border-color: #ff5c8a; color: #ffd0dc; }
+.pl-field { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#plCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.pl-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
+.pl-over[hidden] { display: none; }
+.pl-card { pointer-events: auto; background: rgba(16, 19, 32, .93); border: 1px solid #2a3048; border-radius: 16px; padding: 16px 24px;
+  max-width: min(900px, 60vw); max-height: 76vh; overflow: auto; box-sizing: border-box; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); font-size: clamp(13px, 1.7vh, 17px); }
+.pl-card h2 { margin: 0 0 8px; }
+.pl-card ol { margin: 0 0 10px; padding-left: 1.3em; }
+.pl-card li { margin: 4px 0; }
+.pl-join { display: flex; gap: 14px; align-items: center; margin: 8px 0; }
+.pl-join img { width: 96px; height: 96px; background: #fff; border-radius: 8px; flex: none; }
+.pl-url { font-family: monospace; color: #f5b942; word-break: break-all; }
+.pl-who { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.pl-chip { border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: .9em; background: rgba(255, 255, 255, .08); }
+.pl-chip .dot, .pl-card .dot { display: inline-block; width: .75em; height: .75em; border-radius: 50%; margin-right: 6px; }
+.pl-chip .warn { color: #f5b942; font-weight: 600; margin-left: 4px; }
+.pl-chip .ok { color: #3ccf7a; font-weight: 600; margin-left: 4px; }
+.pl-hint { color: #8b90a0; font-size: .9em; }
+.pl-count { font-size: 22vh; font-weight: 900; color: #fff; text-shadow: 0 6px 30px rgba(0, 0, 0, .8); }
+.pl-card table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; }
+.pl-card td { padding: 5px 8px; border-bottom: 1px solid #2a3048; }
+.pl-card td.t { text-align: right; color: #c9ccd6; white-space: nowrap; }
+.pl-res .btn { margin-right: 8px; }
+.pl-banner { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
+  font-size: clamp(28px, 7vh, 80px); font-weight: 900; color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, .8); white-space: nowrap; }
+.pl-banner[hidden] { display: none; }
+
+/* the players: cards along the top edge, between the planets (planets.js places them) */
+.pl-players { position: absolute; top: 1.2%; z-index: 4; display: flex; justify-content: center; gap: 1%; pointer-events: none;
+  font-size: clamp(11px, 1.8vh, 20px); }
+.pl-p { background: rgba(10, 12, 24, .78); border-radius: .6em; padding: .3em .7em .4em; min-width: 8em; border-top: .25em solid #888; }
+.pl-p .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 10em; }
+.pl-p .hp { height: .55em; border-radius: .3em; background: #2a2e3a; overflow: hidden; margin: .25em 0; }
+.pl-p .hp i { display: block; height: 100%; border-radius: .3em; background: #3ccf7a; transition: width .25s; }
+.pl-p .hp i.mid { background: #f5b942; }
+.pl-p .hp i.low { background: #ff5c5c; }
+.pl-p .ln { display: flex; gap: .7em; white-space: nowrap; font-size: .9em; color: #c9ccd6; }
+.pl-p .st { color: #f5b942; font-size: .8em; white-space: nowrap; min-height: 1.2em; }
+.pl-p.gone { opacity: .45; }
+.pl-p.dead { filter: grayscale(1); opacity: .6; }
+.pl-clock { position: absolute; bottom: 1.5%; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none;
+  font-size: clamp(12px, 2.2vh, 22px); font-weight: 800; color: #c9ccd6; background: rgba(10, 12, 24, .6); padding: .2em .8em; border-radius: .6em; }
+.pl-clock:empty { display: none; }
+.pl-bar [hidden] { display: none; }

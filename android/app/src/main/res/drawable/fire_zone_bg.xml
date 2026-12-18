@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the hunt's trigger: the part of the screen to tap, ringed with a dashed line -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1F1418" />
+    <corners android:radius="18dp" />
+    <stroke android:width="3dp" android:color="#FF5C5C" android:dashWidth="14dp" android:dashGap="8dp" />
+</shape>

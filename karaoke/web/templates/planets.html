@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="{{ lang() }}" data-stage>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ _("Планеты") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('planets.css') }}">
+</head>
+<body class="planets">
+<div class="pl-bar">
+  <a class="btn small" href="/" title="{{ _('Назад') }}">←</a>
+  <span class="pl-title">🪐 {{ _("Планеты") }}</span>
+  <span class="pl-round" id="plRound"></span>
+  <span class="pl-sp"></span>
+  <label>{{ _("Раундов") }}
+    <select id="plRounds">
+      <option value="3">3</option>
+      <option value="5">5</option>
+      <option value="7">7</option>
+    </select></label>
+  <label title="{{ _('Насколько сильно планеты притягивают снаряды и уводят их с дуги') }}">{{ _("Притяжение") }}
+    <select id="plGrav">
+      <option value="weak">{{ _("слабое") }}</option>
+      <option value="normal">{{ _("обычное") }}</option>
+      <option value="strong">{{ _("сильное") }}</option>
+    </select></label>
+  <label title="{{ _('Что ещё видно на экране телефона, кроме метки прицела: ничего, начало полёта снаряда или весь его путь — с тем, как его уводят астероиды') }}">{{ _("Подсказка") }}
+    <select id="plHint">
+      <option value="none">{{ _("нет") }}</option>
+      <option value="short">{{ _("начало пути") }}</option>
+      <option value="full">{{ _("весь путь") }}</option>
+    </select></label>
+  <button class="btn small" id="plSound" type="button" title="{{ _('Звук: выстрелы, взрывы') }}">🔊</button>
+  <button class="btn small" id="plFull" type="button" title="{{ _('Во весь экран') }}">⛶</button>
+  <button class="btn small" id="plRestart" type="button" title="{{ _('Начать бой сначала (клавиша R)') }}" hidden>↻ {{ _("Заново") }}</button>
+  <button class="btn primary" id="plStart" type="button" title="{{ _('Клавиша Enter') }}">▶ {{ _("Старт") }}</button>
+</div>
+
+<div class="pl-field" id="plField">
+  <canvas id="plCanvas"></canvas>
+
+  <div class="pl-over" id="plLobby">
+    <div class="pl-card">
+      <h2>🪐 {{ _("Планеты") }}</h2>
+      <ol>
+        <li>{{ _("Подключите телефоны: приложение Cat RaOke (версия 3.0 или новее) → «Подключиться». Когда открыта эта страница, приложение само покажет пушку. Играют до четырёх человек — у каждого своя планета.") }}</li>
+        <li>{{ _("Держите телефон боком. Джойстик слева возит пушку по планете — всегда, и пока целитесь тоже.") }}</li>
+        <li>{{ _("Телефон — руль: держите его ровно — стрелка на его экране смотрит в середину поля; наклон вправо поворачивает её по часовой, влево — против (наклон от себя и к себе не важен). «Огонь» — ручка, как у громкости: прижмите палец и крутите — метка прицела уходит дальше (по часовой) или ближе; отпустите — выстрел.") }}</li>
+        <li>{{ _("Снаряд летит по дуге к вам и падает на метку — притяжение планет прицел учитывает сам. А вот астероиды тянут снаряд к себе и уводят с метки, и цель может отъехать, пока он летит. Бьют и взрыв, и осколки. Видите тень снаряда — отъезжайте!") }}</li>
+        <li>{{ _("☄ Астероиды пролетают сами, каждый со своей скоростью, и тянут снаряды к себе. Снаряд, который на экране проходит через астероид — любой, и свой тоже, — попадает в него и взрывается в воздухе. Свой астероид (два на раунд) зависает над меткой прицела — им можно прикрыться.") }}</li>
+        <li>{{ _("💥 Астероид можно сбить на планету: попадание толкает его туда, куда летел снаряд (крупный — едва-едва, его подталкивают несколько раз). Куда он плывёт, видно по пунктиру; над планетой он падает и бьёт сильнее снаряда. Противник может отстрелить его с курса. Мелкий от попадания просто рассыпается.") }}</li>
+        <li>{{ _("Попадания оставляют воронки: по ним пушка едет медленнее — и тем медленнее, чем больше попаданий в одну воронку.") }}</li>
+      </ol>
+      <div class="pl-join">
+        <img id="plQr" alt="">
+        <div>
+          <b>{{ _("Нет приложения или оно старое?") }}</b> {{ _("Наведите камеру телефона на код или откройте:") }}<br>
+          <span class="pl-url" id="plUrl"></span>
+        </div>
+      </div>
+      <div class="pl-who" id="plWho"></div>
+      <div class="pl-hint">{{ _("Пока ждёте — покатайтесь и постреляйте для разминки. Старт — кнопкой «Старт», клавишей Enter или с телефона.") }}</div>
+    </div>
+  </div>
+
+  <div class="pl-over pl-count" id="plCount" hidden></div>
+  <div class="pl-over" id="plResults" hidden></div>
+  <div class="pl-banner" id="plBanner" hidden></div>
+  <div class="pl-players" id="plPlayers"></div>
+  <div class="pl-clock" id="plClock"></div>
+</div>
+<script src="{{ asset('planets.js') }}"></script>
+</body>
+</html>

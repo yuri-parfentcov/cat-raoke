@@ -1,7 +1,7 @@
 # Third-party software
 
-Cat RaOke itself is under the MIT license (`LICENSE`). It ships one third-party file and relies on other projects that
-are installed or downloaded separately, each under its own license.
+Cat RaOke itself is under the MIT license (`LICENSE`). It ships a few third-party files and relies on other projects
+that are installed or downloaded separately, each under its own license.
 
 ## Included in this repository
 
@@ -9,6 +9,7 @@ are installed or downloaded separately, each under its own license.
 |---|---|---|
 | `karaoke/web/static/htmx.min.js` | [htmx](https://github.com/bigskysoftware/htmx) 2.0.4 | Zero-Clause BSD |
 | `android/gradle/wrapper/gradle-wrapper.jar`, `android/gradlew*` | [Gradle](https://github.com/gradle/gradle) wrapper | Apache-2.0 |
+| `karaoke/web/static/turkeys/snd/*.mp3` (cut from `branding/turkeys/sounds/`) | turkey calls from Wikimedia Commons and Freesound; authors and links in `branding/turkeys/sounds/SOURCES.md` | public domain, CC0 1.0 |
 
 ## Installed or downloaded separately
 

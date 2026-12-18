@@ -139,3 +139,53 @@ def test_the_rules():
     stored = pin.hash_pin("2468")
     assert pin.pin_matches("2468", stored) and not pin.pin_matches("2469", stored)
     assert not pin.pin_matches("2468", "garbage")
+
+
+def test_guests_react_on_the_player_without_the_pin(site, monkeypatch):
+    from karaoke.live import hub as H, routes as R
+
+    client, set_pin, _sid = site
+    set_pin("2468")
+    hub, got = H.Hub(lambda song: None), []
+
+    class Page:
+        def put(self, msg):
+            got.append(msg)
+
+    monkeypatch.setattr(R, "HUB", hub)
+    page = Page()
+    hub.join_stage(page)
+    hub.report({"song": 1, "pos": 0, "playing": True}, page)
+    c = client()
+    assert c.post("/party/react", data={"kind": "clap", "singer": " Вика "}).status_code == 204
+    assert c.post("/party/react", data={"kind": "heart"}).status_code == 204
+    assert [(m["kind"], m["name"], m["color"], m["sound"]) for m in got if m["type"] == "react"] == [
+        ("clap", "Вика", None, True), ("heart", "Гость", None, True)]
+    hub.close()
+
+
+def test_guests_rate_the_song_without_the_pin(site, monkeypatch):
+    from karaoke.live import hub as H, routes as R
+
+    client, set_pin, _sid = site
+    set_pin("2468")
+    hub, got = H.Hub(lambda song: None), []
+
+    class Page:
+        def put(self, msg):
+            got.append(msg)
+
+    monkeypatch.setattr(R, "HUB", hub)
+    c = client()
+    assert c.get("/party/vote").json() == {"id": None, "last": None}       # asking makes the guest one who can vote
+    page = Page()
+    hub.join_stage(page)
+    assert hub.vote_open(page, {"song": 1})
+    v = c.get("/party/vote").json()
+    assert v["id"] and v["mine"] == 0
+    assert c.post("/party/vote", data={"id": v["id"], "stars": "4"}).status_code == 204
+    assert c.post("/party/vote", data={"id": v["id"], "stars": "9"}).status_code == 409
+    assert c.get("/party/vote").json()["mine"] == 4
+    hub.vote_close(page)
+    assert c.get("/party/vote").json()["last"]["avg"] == 4
+    hub.close()
