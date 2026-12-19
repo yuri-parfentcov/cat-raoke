@@ -428,6 +428,29 @@ def test_unheard_lines_are_placed_by_aligning_their_text(monkeypatch):
     assert out == spread and placed == 0                         # alignment failed → the spread stays
 
 
+def test_edge_lines_are_not_stretched_over_an_outro_or_intro():
+    """«Калейдоскоп» 2026-12-19: the last line's words were piled up in the transcript (dropped), so the line was packed
+    after the one before over voiced time at the rough pace — across a 22-second outro onto a sound at 211 s."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import fill_windows
+
+    lines = [{"text": "засветят звёзды в отражении я"}, {"text": "пишу в подъезде я люблю тебя"}]
+    voiced = [False] * 2200
+    for a, b in [(1822, 1891), (2114, 2147)]:                      # the last chorus line, then a sound in the outro
+        for f in range(a, b):
+            voiced[f] = True
+    out = fill_windows(lines, [(182.2, 184.0), None], 220.0, voiced, pad=False)
+    assert out[1] == pytest.approx((184.0, 189.1))
+    lines = [{"text": "блеск ядовитых фонарей"}, {"text": "следит за лицами людей"}]
+    voiced = [False] * 1200
+    for a, b in [(50, 60), (900, 940)]:                            # a sound in the intro, then the first line
+        for f in range(a, b):
+            voiced[f] = True
+    out = fill_windows(lines, [None, (94.0, 97.0)], 120.0, voiced, pad=False)
+    assert out[0] == pytest.approx((90.0, 94.0))
+
+
 def test_language_names_become_codes():
     from karaoke.pipeline.transcribe import lang_code
 

@@ -18,9 +18,14 @@ import difflib
 import json
 import re
 import sys
+import warnings
 from itertools import combinations
 from math import comb
 from pathlib import Path
+
+# pyannote (loaded by whisperx) warns on import that torchcodec cannot decode audio files, with five tracebacks;
+# the audio reaches it decoded by ffmpeg, already in memory, so the warning only buries the job log
+warnings.filterwarnings("ignore", message=r"\s*torchcodec is not installed correctly")
 
 VOWELS = "аеёиоуыэюяaeiouyáéíóúàèìòùâêîôûäëïöüåæøœ"
 MIN_SYL_MS = 60
@@ -435,6 +440,8 @@ def apply_lrc(lines: list[dict], raw: list[tuple[float, float] | None],
 
 
 SEC_PER_CHAR = 0.28  # rough singing pace used when a line has no anchors
+EDGE_GAP_S = 3.0     # lines before the first / after the last anchor stop at this long a stretch without voice: the
+                     # last line is not sung across a 20-second outro (that pace is twice too slow for some songs)
 
 
 def fill_windows(lines: list[dict], windows: list[tuple[float, float] | None], total: float,
@@ -447,18 +454,24 @@ def fill_windows(lines: list[dict], windows: list[tuple[float, float] | None], t
     nframes = int(total / frame_s)
     voiced = voiced or [True] * nframes
 
-    def voiced_span(t0: float, need: float, forward: bool = True) -> tuple[float, float]:
-        """Walk from t0 over voiced frames until `need` seconds of voice are covered."""
-        got, f = 0.0, int(t0 / frame_s)
+    def voiced_span(t0: float, need: float, forward: bool = True, stop_s: float | None = None) -> tuple[float, float]:
+        """Walk from t0 over voiced frames until `need` seconds of voice are covered — with stop_s, or until a stretch
+        that long without voice follows some."""
+        got, f, quiet = 0.0, int(t0 / frame_s), 0
         step = 1 if forward else -1
         start = end = t0
         while 0 <= f < nframes and got < need:
             if voiced[f]:
                 got += frame_s
+                quiet = 0
                 if forward:
                     end = (f + 1) * frame_s
                 else:
                     start = f * frame_s
+            else:
+                quiet += 1
+                if stop_s and got > 0 and quiet * frame_s >= stop_s:
+                    break
             f += step
         return (start, end) if forward else (start, t0)
 
@@ -486,14 +499,14 @@ def fill_windows(lines: list[dict], windows: list[tuple[float, float] | None], t
             # leading lines: pack them right before the first anchor, walking backwards over voiced audio
             t = right
             for k, d in reversed(list(zip(range(i, j), need))):
-                s_, e_ = voiced_span(t, d, forward=False)
+                s_, e_ = voiced_span(t, d, forward=False, stop_s=EDGE_GAP_S)
                 out[k] = (max(0.0, s_), t)
                 t = out[k][0]
         else:
             # trailing lines: pack them right after the last anchor
             t = left
             for k, d in zip(range(i, j), need):
-                s_, e_ = voiced_span(t, d)
+                s_, e_ = voiced_span(t, d, stop_s=EDGE_GAP_S)
                 out[k] = (t, max(e_, t + 0.5))
                 t = out[k][1]
         i = j
