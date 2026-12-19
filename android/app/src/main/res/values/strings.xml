@@ -104,8 +104,7 @@
     <string name="fan_cheer">Ovation</string>
     <string name="fan_hint_none">Choose how to cheer the singer on. The reactions above fly straight to the screen.</string>
     <string name="fan_hint_shaker">Shake the phone to the beat like maracas: it sounds by itself, and the screen shows whether you hit the song\'s notes.</string>
-    <string name="fan_hint_lighter">Hold the phone up high and sway to the beat: the flashlight burns, and your flame on the screen sways with your phone.</string>
-    <string name="fan_hint_lighter_screen">Hold the phone up high and sway to the beat: this phone has no flashlight, so its screen shines, and your flame on the karaoke screen sways with your phone.</string>
+    <string name="fan_hint_lighter">Hold the phone up high and sway to the beat: its screen glows like a candle, and your flame on the karaoke screen sways with your phone.</string>
     <string name="fan_hint_cheer">Shake the phone as hard as you can: the harder the whole room shakes, the louder the ovation and the higher the meter on the screen.</string>
     <string name="fan_no_sensor">This phone has no motion sensor</string>
     <string name="reacts_label">Reactions on the screen: cheer the singer on</string>
@@ -201,6 +200,12 @@
     <string name="tk_say_ready">Get ready…</string>
     <string name="tk_how_ready">then “bo-bo-bo” in your voice</string>
     <string name="tk_how_learn">Say “bo-bo” in your usual voice: the turkeys learn your note</string>
+    <string name="tk_tune">🎚️ Voice</string>
+    <string name="tk_say_tune_high">“Bo!” higher</string>
+    <string name="tk_how_tune_own">Tuning your voice: say “bo-bo-bo” in your usual voice, as it comes</string>
+    <string name="tk_how_tune_high">Now a few “bo!” higher, as for a jump: the screen learns how high you reach</string>
+    <string name="tk_how_tuned">Your note: %1$s, a jump from %2$s. A long “oo-oo-oo” calls the flock. Start with the button below or on the screen; 🎚️ tunes your voice again</string>
+    <string name="tk_how_jump_from">hay ahead: “bo!” on %1$s or higher</string>
     <string name="tk_how_lobby">Your note: %1$s. Try it: higher is a jump, a long “oo-oo-oo” calls the flock. Start with the button below or on the screen</string>
     <string name="tk_say_done">All home!</string>
     <string name="tk_how_done">Place %1$d · %2$s</string>

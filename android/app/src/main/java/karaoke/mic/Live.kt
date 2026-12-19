@@ -69,6 +69,8 @@ object Live {
     @Volatile var turkeysNeed = "wait"           // walk / swim / jump / gather / keep / done / wait
     @Volatile var turkeysZone: String? = null    // the last syllable as the screen heard it: own / high / low / odd
     @Volatile var turkeysNote = -1f              // the player's own note (MIDI) as the screen learnt it, -1 not yet
+    @Volatile var turkeysJump = -1f              // the note a jump starts from (MIDI), -1 not known (3.7)
+    @Volatile var turkeysTune: String? = null    // tuning the voice now: "own" (one's note) / "high" (the jump) / null
     @Volatile var turkeysPlace = 0
     @Volatile var turkeysFlock = 3               // turkeys with the flock …
     @Volatile var turkeysStrays = 0              // … wandered off …

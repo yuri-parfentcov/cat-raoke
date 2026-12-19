@@ -78,7 +78,7 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
-        <!-- the spectator's screen: a shaker, a lighter (the flashlight), applause by shaking; held upright -->
+        <!-- the spectator's screen: a shaker, a lighter (a flame on the screen, no flashlight), applause by shaking; held upright -->
         <activity
             android:name=".FanActivity"
             android:exported="false"

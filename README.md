@@ -409,6 +409,7 @@ code in the player (📱) or on a game's page.
 | 3.4 | spectators join the games |
 | 3.5 | Turkey Trot: the phone shows which sound the flock needs |
 | 3.6 | the hunt and Turkey Trot fill the whole phone screen, without Android's status bar and buttons |
+| 3.7 | Turkey Trot: tuning your voice and the 🎚️ button; the lighter no longer turns on the flashlight |
 
 </details>
 
@@ -440,8 +441,9 @@ While one sings, the others can cheer them on, from their phones straight to the
 - **🎶 Maracas**: shake the phone to the beat. It sounds like maracas, both itself and from the karaoke's speakers
   (each player in their own place, left to right), and on the karaoke screen the hits land on the song's notes (a
   big ringed dot is on the beat). Bottom left, each maracas player's chip shows the share of hits on the beat.
-- **🔥 Lighter**: hold the phone up during a slow song and sway. The flashlight burns (or the screen, without one),
-  and on the karaoke screen your flame sways with your phone in a sea of lights.
+- **🔥 Lighter**: hold the phone up during a slow song and sway. Its screen glows like a candle (not the flashlight:
+  in a small room torches turn the evening into a morning party), and on the karaoke screen your flame sways with your
+  phone in a sea of lights.
 - **👏 Ovation**: shake the phone as hard as you can. The ovation meter on the left rises and applause sounds from the
   speakers: the harder the whole room shakes, the louder. The song's results show how high the meter went and how many
   reactions there were.
@@ -586,10 +588,14 @@ A game for up to 4 players on the **Turkey Trot** page (on the TV), played **by 
 microphone, any version of the app will do (3.5 and later also give hints). Everyone has a lane and a flock of three
 turkeys; the winner is the one whose **whole** flock crosses the finish first: the last turkey counts, not the first.
 
-- **Your note** is the one you usually say "bo-bo" on. The turkeys learn it at the start (the warm-up screen shows
-  "voice learnt"), and everything is measured from it, so a high and a low voice play alike.
+- **First, tune your voice** in the warm-up: "bo-bo-bo" in your usual voice, then a few "bo!" higher, as for a jump.
+  The turkeys learn **your note** and how high you reach, and everything is measured from your note, so a high and a
+  low voice play alike. Under the QR code each player's name shows what to say now, then "✓ note A, jump from C". If
+  your jump in tuning was small, the jump starts lower for you (down to 2 semitones above your note). The voice
+  misheard? **🎚️** on the phone (app 3.7) or a click on the name on the TV tunes it again, even in a race.
+  During a race your note follows your voice only a little: a jump that falls short does not drag it up.
 - **🚶 Walk**: "bo-bo-bo" on your note, each syllable a step, the faster the quicker. Holding "o-o-o" just stamps.
-- **⤴ Hay**: in front of a bale, jump to a note clearly above yours (3 semitones or more) and the turkeys hop over.
+- **⤴ Hay**: in front of a bale, jump to a note clearly above yours (3 semitones or more, or as tuned) and the turkeys hop over.
   Too early, or with no bale near, they hop on the spot with a question mark; walking into a bale gets a squawk.
 - **🏊 Pond**: long strokes on your note, "oo-ooh… oo-ooh". Quick "bo"s in the water only splash.
 - **📣 Gather**: with no commands the turkeys wander off to peck after three seconds. Hold a long "oo-oo-oo" in your
@@ -603,8 +609,10 @@ turkeys; the winner is the one whose **whole** flock crosses the finish first: t
 - **The phone gives hints** (app 3.5): in big letters, which sound the flock needs now ("bo-bo-bo", "Higher!",
   "oo-ooh…", "oo-oo-oo, long", "Keep talking!"), how the screen heard the last syllable (your note / higher / lower / not
   understood) and how many turkeys are with the flock, wandered off and home. A spectator can play too, taking a
-  free place as in the other games.
-- Other voices don't get in the way: when another phone hears the same note much louder, it is its owner's voice.
+  free place as in the other games. From 3.7 the phone also leads the tuning and, at a bale, says from which note
+  the jump starts.
+- Other voices don't get in the way: every phone hears everyone, its own player the loudest, so a sound another phone
+  hears louder at that moment is that phone's player's.
 - The race ends 40 seconds after the first flock gets home. The results show the times, how often the turkeys didn't
   understand and how often they wandered off. The course is new every time (**New track**), short, normal or long;
   **Accuracy** sets how exactly the notes must be hit. Start with **Start**, Enter or from a phone; **Stop** (Esc),

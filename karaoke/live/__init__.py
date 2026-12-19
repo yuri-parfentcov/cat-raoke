@@ -29,7 +29,7 @@ Phone — ``/ws/phone``
     {"type": "shake", "s": 0..1}  — a shaker's hit (maracas: the phone sounds it, and so does the player page that
                                     sounds the applause), how hard; 8 at once, 12/s
     {"type": "cheer", "e": 0..1}  — applause by shaking: how hard, about 5 times a second; 0 = stopped
-    {"type": "light", "on": bool, "a": degrees −90..90} — a lighter held up (the flashlight on), its sway from
+    {"type": "light", "on": bool, "a": degrees −90..90} — a lighter held up (a flame on its screen), its sway from
       upright (its top to the right: +), about 15 times a second; on false = put down
     (the ends — cheer 0, light off — always go through; more than the limits is dropped)
   The room's rating of the song that just ended (app 3.2+; any phone, a spectator too):
@@ -179,15 +179,19 @@ Stage (the browser player) — ``/ws/stage``
                    "players": {"<slot>": {"place", "need": what the flock needs now — "walk" | "swim" | "jump" |
                                           "gather" | "keep" (on the grain: keep talking) | "done" | "wait",
                                           "note": the player's own note (MIDI) | null (not learnt yet),
+                                          "jump": the note a jump starts from (MIDI) | null,
+                                          "tune": tuning the voice now — "own" (say "bo-bo-bo" in your usual
+                                                  voice) | "high" ("bo!" higher, as for a jump) | null (tuned),
                                           "zone": what the last syllable was — "own" | "high" | "low" | "odd" | null,
                                           "flock": turkeys with the flock, "strays", "in": home, "done",
                                           "time": s to bring them all home | null}}}
                   (on every change and a few times a second) · {"type": "turkeys", "phase": "off"}
   server → phone: {"type": "turkeys", "id", "phase", "n", "me": that phone's line | null}
                   · {"type": "turkeys", "phase": "off"}   (also right after "welcome" when the page is open)
-                  The app shows "need" from 3.5 (TURKEYS_APP); any app plays: the game needs only the microphone.
-  phone → server: {"type": "turkeys", "cmd": "start"}
-  server → turkeys page: {"type": "turkeys_cmd", "slot", "cmd": "start"}
+                  The app shows "need" from 3.5 (TURKEYS_APP), "tune" and "jump" from 3.7; any app plays: the game
+                  needs only the microphone.
+  phone → server: {"type": "turkeys", "cmd": "start" | "tune" (the 🎚️ button, 3.7: learn my voice afresh)}
+  server → turkeys page: {"type": "turkeys_cmd", "slot", "cmd": "start" | "tune"}
 
 The page with the Android app is /app (the player shows it as a QR code: /api/live/join).
 """

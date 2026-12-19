@@ -1,5 +1,6 @@
 /* Индюшачьи бега: a game for the TV. Each player has a lane and a flock of FLOCK turkeys; the voice is the only
-   control, measured against the player's own note (learnt from their "bo-bo-bo"): short syllables on one's note are
+   control, measured against the player's own note and jump, tuned in the lobby ("bo-bo-bo" in one's usual voice, then
+   "bo!" higher; the phone's 🎚️ or a click on the name tunes again): short syllables on one's note are
    steps (the quicker, the faster), long strokes "oo-ooh" swim the ponds, a clearly higher note jumps the hay bales,
    a long lower note calls back the turkeys that wandered off — and they do wander off and peck when nobody talks to
    them, at once on the grain bed. Anything else: the turkeys gobble back and question marks fly. A flock is home when
@@ -61,7 +62,17 @@
   var STRAY_EVERY = 1.3;      // s between two turkeys wandering off
   var WANDER_V = 0.7, RUN_V = 3.2;
   var FINISH_WAIT = 40;       // s the others get after the first flock is home
-  var BLEED_DB = 7;           // the same note heard this much louder by another phone = that one's player
+  // whose voice: every phone hears every player, its own the loudest (Android sets a voice microphone's sensitivity
+  // the same on every phone, so the levels compare as they are). A moment another phone hears BLEED_DB louder, within
+  // BLEED_WIN, is that phone's player — whatever note the far phone makes of it: its pitch finder often hears another
+  // note, an octave off or none (the old rule, "the same note 7 dB louder", let a third of a neighbour's syllables in)
+  var BLEED_DB = 3, BLEED_WIN = 0.05;
+  // tuning, each player: TUNE_OWN syllables on one note give one's note, then TUNE_UP syllables at least UP_MIN above
+  // it give how high one jumps (a "bo" wanders a semitone and a half either way: less is no jump); see zones
+  var TUNE_OWN = 4, TUNE_UP = 2, UP_MIN = 2;
+  // one's note follows the voice in a race only from syllables this near it, and no further than DRIFT_MAX from where
+  // it was tuned: a jump that falls short must not drag it up (the next one would have to be higher still)
+  var DRIFT_NEAR = 1.2, DRIFT = 0.1, DRIFT_MAX = 2;
   // a syllable: voiced frames; it ends at a gap of GAP s, or where the level dips DIP dB under its peak and rises RISE
   // again (the "b" between two "bo")
   var GAP = 0.05, DIP = 9, RISE = 5, START_FRAMES = 4;
@@ -121,7 +132,10 @@
 
   function newPlayer(slot) {
     return { slot: slot, name: '', color: '#ffffff', connected: false, fr: [], queue: [], lastFt: -1e9, lags: [], lag: 0.3,
-             heardAt: -1e9, seg: { on: false }, vt: 0, horizon: 0, home: null, firsts: [], nFirst: 0, offRun: [], peaks: [], trace: [],
+             heardAt: -1e9, seg: { on: false }, vt: 0, horizon: 0, peaks: [], trace: [],
+             // tuning: 'own' (learning one's note), 'high' (learning the jump), null (tuned); home: one's note, home0:
+             // as tuned, up: how high the jump went in tuning (semitones; null: the level's rule)
+             tune: 'own', home: null, home0: null, up: null, firsts: [], nFirst: 0, ups: [],
              zone: null, zoneAt: -1e9, lastCmd: 0, nextStray: 0, turkeys: [], done: false, time: null,
              sylls: { own: 0, high: 0, low: 0, odd: 0, short: 0 },   // how the voice was heard (the test hook shows it)
              stat: { odd: 0, strays: 0, bumps: 0 }, need: 'walk', place: 0 };
@@ -302,21 +316,18 @@
     p.lag = clamp(Math.max.apply(null, p.lags) + 0.03, 0.05, 1.5);
     p.heardAt = at;
   }
-  function loudestNear(p, t, m) {  // p's loudest frame with m's pitch within 60 ms of t
-    // (the same octave: the players talk on notes of their own, and two of them an octave apart is no bleed)
+  function loudestNear(p, t) {  // p's loudest frame within BLEED_WIN of t, whatever its pitch (or none)
     var a = p.fr, lo = 0, hi = a.length, best = null;
-    while (lo < hi) { var mid = (lo + hi) >> 1; if (a[mid].t < t - 0.06) lo = mid + 1; else hi = mid; }
-    for (var i = lo; i < a.length && a[i].t <= t + 0.06; i++) {
-      if (a[i].m != null && Math.abs(a[i].m - m) < 0.7 && (best == null || a[i].db > best)) best = a[i].db;
-    }
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (a[mid].t < t - BLEED_WIN) lo = mid + 1; else hi = mid; }
+    for (var i = lo; i < a.length && a[i].t <= t + BLEED_WIN; i++) if (best == null || a[i].db > best.db) best = a[i];
     return best;
   }
-  function heardElsewhere(f, p) {  // someone else's voice in p's phone: another phone has the same note much louder
+  function heardElsewhere(f, p) {  // someone else's voice in p's phone: another phone hears that moment louder
     var others = connectedList();
     for (var i = 0; i < others.length; i++) {
       if (others[i] === p) continue;
-      var db = loudestNear(others[i], f.t, f.m);
-      if (db != null && db >= f.db + BLEED_DB) return true;
+      var b = loudestNear(others[i], f.t);
+      if (b && b.db >= f.db + BLEED_DB) return true;
     }
     return false;
   }
@@ -336,18 +347,35 @@
     var near = ms.map(function (m) { return m - best > 6 ? m - 12 : m; }).filter(function (m) { return Math.abs(m - best) < 1.5; });
     return median(near.length ? near : ms);
   }
+  // the player's zones, semitones from one's note: one's note from -down to +up, a jump from hi, lower from -low. The
+  // level's rule, but a voice that went up less in tuning gets a lower jump, down to UP_MIN (and a narrower band above
+  // its note to make room for it); never a higher one: in the heat of a race nobody jumps higher than when tuning
+  function zones(p) {
+    var lv = LEVELS[cfg.level], z = { down: lv[0], up: lv[0], hi: lv[1], low: lv[1] };
+    if (p.up != null) {
+      z.hi = Math.min(lv[1], Math.max(UP_MIN, p.up * 0.7));
+      z.up = Math.min(lv[0], z.hi - 0.5);
+    }
+    return z;
+  }
   function classify(p, m) {
     if (p.home == null) return 'own';            // the first syllables: one's note is being learnt from them
-    var d = fold(m - p.home), lv = LEVELS[cfg.level];
-    if (Math.abs(d) <= lv[0]) return 'own';
-    if (d >= lv[1]) return 'high';
-    if (d <= -lv[1]) return 'low';
+    var d = fold(m - p.home), z = zones(p);
+    if (p.tune === 'high' && d >= UP_MIN) return 'high';   // tuning the jump: what was asked (the turkeys hop)
+    if (d >= -z.down && d <= z.up) return 'own';
+    if (d >= z.hi) return 'high';
+    if (d <= -z.low) return 'low';
     return 'odd';
   }
+  function zoneOf(p, d) {  // a frame's place against one's note, for the trace on the screen
+    var z = zones(p);
+    return d >= -z.down && d <= z.up ? 'own' : d >= z.hi ? 'high' : d <= -z.low ? 'low' : 'odd';
+  }
   function voiceTick(p, t) {
-    // frames are taken a little late: by then every other phone's frames of that moment are here (someone else's voice)
+    // frames are taken a little late: by then every other phone's frames of that moment (and BLEED_WIN after it) are
+    // here — someone else's voice is told by them
     var delay = 0.12;
-    connectedList().forEach(function (o) { delay = Math.max(delay, o.lag); });
+    connectedList().forEach(function (o) { delay = Math.max(delay, o.lag + BLEED_WIN); });
     delay = Math.min(delay, 1.0);   // (a slow page or network: the turkeys answer later, but they still understand)
     while (p.queue.length && p.queue[0].t <= t - delay) frame(p, p.queue.shift());
     p.horizon = t - delay;   // the voice is known up to here
@@ -359,7 +387,8 @@
   function frame(p, f) {
     p.vt = f.t;
     var s = p.seg, loud = f.db >= gate(p) && !quiet(f, p);
-    var v = f.m != null && loud && !heardElsewhere(f, p);
+    var other = f.m != null && loud && heardElsewhere(f, p), v = f.m != null && loud && !other;
+    if (other && s.on) s.other++;   // a syllable mostly someone else's is not this player's (hold, endSyl)
     if (v && p.home != null) {
       p.trace.push({ t: f.t, d: fold(f.m - p.home) });
       if (p.trace.length > 400) p.trace.splice(0, 100);
@@ -394,11 +423,11 @@
   }
   function begin(p, f) {
     p.seg = { on: true, t0: f.t, last: f.t, ms: f.m != null ? [f.m] : [], peak: f.db, dip: null, started: false, cls: null,
-              did: {} };
+              did: {}, other: 0 };
   }
   function hold(p, t) {
     var s = p.seg;
-    if (!s.started && (s.ms.length >= START_FRAMES || (s.ms.length >= 2 && t - s.t0 >= 0.2))) {
+    if (!s.started && s.other < s.ms.length && (s.ms.length >= START_FRAMES || (s.ms.length >= 2 && t - s.t0 >= 0.2))) {
       s.started = true;
       s.m = pitchOf(p, s.ms);
       s.cls = classify(p, s.m);
@@ -412,6 +441,7 @@
     if (!s.started) {
       p.sylls.short++;
       if (s.ms.length < 3) return;               // a click, a breath
+      if (s.other >= s.ms.length) { p.sylls.other = (p.sylls.other || 0) + 1; return; }   // another player's
       s.m = pitchOf(p, s.ms); s.cls = classify(p, s.m);
       sylStart(p, s);
     }
@@ -423,26 +453,38 @@
     learn(p, s.ms, pitchOf(p, s.ms), s.cls, dur);
     sylEnd(p, s, dur);
   }
-  // one's own note: the frames of the first syllables give it (all together: an octave slip in one of them does not
-  // move it); then the syllables on it keep it where the voice drifts. In the lobby a run of syllables all elsewhere,
-  // in one place, is a new voice (another player took the phone); in a race never (a player at a bale jumps again and
-  // again)
+  // tuning, each player in turn as they like (the phone and the lane say what to say): first one's own note — the
+  // frames of TUNE_OWN syllables on one note (all together: an octave slip in one of them does not move it); then the
+  // jump — TUNE_UP syllables clearly above it say how high this voice goes. A race can start before: a player without a
+  // note learns it in the race (every syllable is a step meanwhile), one without a jump keeps the level's rule. In a
+  // race the syllables right on one's note keep it where the voice drifts, never far (see DRIFT_NEAR)
   function learn(p, ms, m, cls, dur) {
     if (dur < 0.05) return;
     if (p.home == null) {
       p.firsts = p.firsts.concat(ms); p.nFirst++;
-      if (p.nFirst >= 2) {
+      if (p.nFirst >= TUNE_OWN) {
         var h = pitchOf(p, p.firsts), near = p.firsts.filter(function (x) { return Math.abs(fold(x - h)) < 2.5; }).length;
-        if (near >= p.firsts.length * 0.7) { p.home = h; p.firsts = []; p.nFirst = 0; p.offRun = []; }
-        else if (p.nFirst >= 5) { p.firsts = ms.slice(); p.nFirst = 1; }   // all over the place: start again
+        if (near >= p.firsts.length * 0.7) {
+          p.home = p.home0 = h; p.firsts = []; p.nFirst = 0; p.ups = [];
+          p.tune = phase === 'lobby' ? 'high' : null;   // in a race: no time for the jump, the level's rule
+          p.tunedAt = now();
+        } else if (p.nFirst >= TUNE_OWN + 3) { p.firsts = ms.slice(); p.nFirst = 1; }   // all over the place: again
       }
       return;
     }
-    if (cls === 'own') { p.home += 0.12 * fold(m - p.home); p.offRun = []; return; }
-    if (phase !== 'lobby') return;
-    p.offRun.push(m);
-    var run = p.offRun.slice(-6), md = median(run);
-    if (run.length >= 6 && run.every(function (x) { return Math.abs(fold(x - md)) < 2; })) { p.home = md; p.offRun = []; }
+    var d = fold(m - p.home);
+    if (p.tune === 'high') {
+      if (d >= UP_MIN) {
+        p.ups.push(d);
+        if (p.ups.length >= TUNE_UP) { p.up = clamp(median(p.ups), UP_MIN, 9); p.tune = null; p.tunedAt = now(); }
+      }
+      return;
+    }
+    if (cls === 'own' && Math.abs(d) <= DRIFT_NEAR) p.home = clamp(p.home + DRIFT * d, p.home0 - DRIFT_MAX, p.home0 + DRIFT_MAX);
+  }
+  function retune(p) {  // the player asked (the phone's button, a click on the name): learn the voice afresh
+    p.tune = 'own'; p.home = p.home0 = p.up = null; p.firsts = []; p.nFirst = 0; p.ups = []; p.trace = [];
+    p.zone = null; p.tunedAt = null;
   }
 
   // ---------- commands → the flock ----------
@@ -724,6 +766,7 @@
     if (!rs.length) { noPhones = true; $('tkLobby').hidden = false; $('tkResults').hidden = true; return; }
     noPhones = false;
     audio();
+    rs.forEach(function (p) { if (p.tune === 'high') p.tune = null; });   // no jump tuned: the level's rule
     racers = rs.map(function (p) { return p.slot; });
     racers.forEach(function (s) { placeFlock(players[s]); });
     endT = Infinity; firstHome = null;
@@ -832,6 +875,7 @@
     if (m.type === 'phones') onPhones(m.list || []);
     else if (m.type === 'voice') onVoice(m);
     else if (m.type === 'turkeys_cmd' && m.cmd === 'start') { if (phase === 'lobby' || phase === 'done') start(); }
+    else if (m.type === 'turkeys_cmd' && m.cmd === 'tune' && players[m.slot]) { retune(players[m.slot]); sendState(true); }
   }
   function onPhones(list) {
     var seen = {};
@@ -857,6 +901,7 @@
     var ps = {};
     lanePlayers().forEach(function (p) {
       ps[p.slot] = { place: phase === 'lobby' ? 0 : p.place, need: p.need, note: p.home == null ? null : Math.round(p.home * 10) / 10,
+                     tune: p.tune, jump: p.home == null ? null : Math.round((p.home + zones(p).hi) * 10) / 10,
                      zone: t - p.zoneAt < 0.6 ? p.zone : null, flock: flock(p).length, strays: strays(p).length,
                      'in': p.turkeys.filter(function (q) { return q.st === 'home'; }).length, done: p.done,
                      time: p.time == null ? null : Math.round(p.time * 10) / 10 };
@@ -1054,18 +1099,19 @@
     while (nm.length > 2 && g.measureText(nm).width > w - 26) nm = nm.slice(0, -2) + '…';
     g.fillText(nm, 18, y0 + 10);
     // the voice against one's own note: ⤴ above, the note in the middle, ⬇ below
-    var mx = 18, my = y0 + 14 + fs, mw = w - 26, mh = lh - 26 - fs - fs * 1.1, lv = LEVELS[cfg.level], R = 9;
+    var mx = 18, my = y0 + 14 + fs, mw = w - 26, mh = lh - 26 - fs - fs * 1.1, z = zones(p), R = 9;
+    var hi = p.tune === 'high' ? UP_MIN : z.hi;   // tuning the jump: anything this far above counts
     function Y(d) { return my + mh / 2 - clamp(d, -R, R) / R * mh / 2; }
     g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(mx, my, mw, mh);
-    g.fillStyle = 'rgba(76,201,240,.22)'; g.fillRect(mx, Y(R), mw, Y(lv[1]) - Y(R));
-    g.fillStyle = 'rgba(255,183,77,.22)'; g.fillRect(mx, Y(-lv[1]), mw, Y(-R) - Y(-lv[1]));
-    g.fillStyle = 'rgba(123,211,137,.3)'; g.fillRect(mx, Y(lv[0]), mw, Y(-lv[0]) - Y(lv[0]));
+    g.fillStyle = p.tune === 'high' ? 'rgba(76,201,240,.45)' : 'rgba(76,201,240,.22)'; g.fillRect(mx, Y(R), mw, Y(hi) - Y(R));
+    g.fillStyle = 'rgba(255,183,77,.22)'; g.fillRect(mx, Y(-z.low), mw, Y(-R) - Y(-z.low));
+    g.fillStyle = 'rgba(123,211,137,.3)'; g.fillRect(mx, Y(Math.min(z.up, hi)), mw, Y(-z.down) - Y(Math.min(z.up, hi)));
     if (p.home != null) {   // the last seconds of the voice, coloured by what the turkeys made of it
-      var span = 2.5, cut = p.vt - span;
+      var span = 2.5, cut = p.vt - span, col = { own: '#7bd389', high: '#4cc9f0', low: '#ffb74d', odd: '#ff5c5c' };
       p.trace.forEach(function (f) {
         if (f.t < cut) return;
-        var c = Math.abs(f.d) <= lv[0] ? '#7bd389' : f.d >= lv[1] ? '#4cc9f0' : f.d <= -lv[1] ? '#ffb74d' : '#ff5c5c';
-        g.fillStyle = c; g.fillRect(mx + mw * (1 - (p.vt - f.t) / span) - 2, Y(f.d) - 2, 4, 4);
+        g.fillStyle = p.tune === 'high' && f.d >= UP_MIN ? col.high : col[zoneOf(p, f.d)];
+        g.fillRect(mx + mw * (1 - (p.vt - f.t) / span) - 2, Y(f.d) - 2, 4, 4);
       });
     }
     var fs2 = clamp(mh * 0.17, 9, 15);
@@ -1075,8 +1121,9 @@
       g.fillStyle = 'rgba(15,17,24,.7)'; roundRect(g, mx + 2, y - fs2 * 0.7, tw, fs2 * 1.4, 4); g.fill();
       g.fillStyle = col || 'rgba(255,255,255,.85)'; g.fillText(text, mx + 6, y);
     }
-    label('⤴ ' + _('прыжок'), (Y(R) + Y(lv[1])) / 2);
-    label('⬇ ' + _('ниже'), (Y(-R) + Y(-lv[1])) / 2);
+    if (p.tune === 'high') label('⤴ ' + _('«бо!» повыше'), (Y(R) + Y(hi)) / 2, '#ffd166');
+    else label('⤴ ' + _('прыжок'), (Y(R) + Y(hi)) / 2);
+    label('⬇ ' + _('ниже'), (Y(-R) + Y(-z.low)) / 2);
     if (p.home == null) label(_('скажите «бо-бо»'), Y(0), '#ffd166');
     else label(_('свой голос'), Y(0));
     // what the flock needs
@@ -1155,13 +1202,18 @@
   }
 
   // ---------- the lobby's list ----------
+  var NOTES = [_('до'), _('до♯'), _('ре'), _('ре♯'), _('ми'), _('фа'), _('фа♯'), _('соль'), _('соль♯'), _('ля'), _('ля♯'), _('си')];
+  function noteName(m) { return NOTES[((Math.round(m) % 12) + 12) % 12]; }
   function lobbyInfo(t) {
     if ($('tkLobby').hidden) return;
     var ps = connectedList();
     put($('tkWho'), ps.length ? ps.map(function (p) {
       var heard = t - p.heardAt < 1.5 && p.zone && t - p.zoneAt < 1.5;
-      return '<span class="tk-chip' + (p.home != null ? ' tuned' : '') + (heard ? ' heard' : '') + '"><i style="background:' + esc(p.color) + '"></i>' +
-        esc(p.name) + (p.home != null ? ' <small>✓ ' + _('голос запомнен') + '</small>' : ' <small>' + _('скажите «бо-бо-бо»') + '</small>') + '</span>';
+      var say = p.home == null ? _('скажите «бо-бо-бо» обычным голосом') : p.tune === 'high' ? _('теперь «бо!» повыше — как для прыжка') :
+        '✓ ' + _('нота {note}, прыжок от {jump}', { note: noteName(p.home), jump: noteName(p.home + zones(p).hi) });
+      return '<button type="button" class="tk-chip' + (p.tune ? '' : ' tuned') + (heard ? ' heard' : '') + '" data-slot="' + p.slot +
+        '" title="' + esc(_('Настроить голос заново')) + '"><i style="background:' + esc(p.color) + '"></i>' +
+        esc(p.name) + ' <small>' + esc(say) + '</small><b>🎚️</b></button>';
     }).join('') : '<span class="muted">' + _('Пока ни одного телефона') + '</span>');
     put($('tkMsg'), noPhones && !ps.length ? _('Подключите хотя бы один телефон-микрофон') : '');
   }
@@ -1194,6 +1246,10 @@
     this.blur();
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () { /* ignore */ });
   };
+  $('tkWho').onclick = function (e) {   // a click on a player: tune that voice afresh
+    var b = e.target.closest('[data-slot]');
+    if (b && players[b.dataset.slot]) { retune(players[b.dataset.slot]); sendState(true); }
+  };
   $('tkResults').onclick = function (e) {
     var b = e.target.closest('[data-act]');
     if (!b) return;
@@ -1219,7 +1275,8 @@
              calls: { gobble: calls.gobble.length, bump: calls.bump.length, cluck: calls.cluck.length, played: played },
              items: course && course.items.map(function (it) { return [it.k, Math.round(it.x0 * 100) / 100, Math.round(it.x1 * 100) / 100]; }),
              players: lanePlayers().map(function (p) {
-               return { slot: p.slot, name: p.name, home: p.home, need: p.need, done: p.done, time: p.time, place: p.place,
+               return { slot: p.slot, name: p.name, home: p.home, home0: p.home0, tune: p.tune, up: p.up, zones: zones(p),
+                        need: p.need, done: p.done, time: p.time, place: p.place,
                         zone: p.zone, stat: p.stat, connected: p.connected, sylls: p.sylls, lag: p.lag,
                         behind: Math.round((now() - p.vt) * 100) / 100,
                         log: (p.slog || []).slice(-12),

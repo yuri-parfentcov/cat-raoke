@@ -97,8 +97,7 @@
     <string name="fan_cheer">Овация</string>
     <string name="fan_hint_none">Выберите, чем поддержать поющего. Реакции сверху сразу летят на экран.</string>
     <string name="fan_hint_shaker">Трясите телефон в такт, как маракас: он звучит сам, а на экране видно, попадаете ли вы в ноты песни.</string>
-    <string name="fan_hint_lighter">Поднимите телефон над головой и качайте в такт: горит фонарик, а на экране ваш огонёк качается вместе с телефоном.</string>
-    <string name="fan_hint_lighter_screen">Поднимите телефон над головой и качайте в такт: фонарика у телефона нет, светит экран, а на экране караоке ваш огонёк качается вместе с телефоном.</string>
+    <string name="fan_hint_lighter">Поднимите телефон над головой и качайте в такт: экран горит, как свеча, а на экране караоке ваш огонёк качается вместе с телефоном.</string>
     <string name="fan_hint_cheer">Трясите телефон что есть сил: чем сильнее трясёт весь зал, тем громче овация и выше шкала на экране.</string>
     <string name="fan_no_sensor">У телефона нет датчика движения</string>
     <string name="reacts_label">Реакции на экран — поддержите поющего</string>
@@ -196,6 +195,12 @@
     <string name="tk_say_ready">Приготовились…</string>
     <string name="tk_how_ready">сейчас «бо-бо-бо» своим голосом</string>
     <string name="tk_how_learn">Скажите «бо-бо» своим обычным голосом — индюки запомнят вашу ноту</string>
+    <string name="tk_tune">🎚️ Голос</string>
+    <string name="tk_say_tune_high">«Бо!» выше</string>
+    <string name="tk_how_tune_own">Настройка голоса: «бо-бо-бо» обычным голосом, как удобно</string>
+    <string name="tk_how_tune_high">Теперь несколько «бо!» повыше, как для прыжка: экран запомнит, докуда вы достаёте</string>
+    <string name="tk_how_tuned">Ваша нота: %1$s, прыжок — от %2$s. Долгое «у-у-у» — сбор стаи. Старт — кнопкой ниже или на экране; 🎚️ — настроить голос заново</string>
+    <string name="tk_how_jump_from">впереди сено: «бо!» от ноты %1$s и выше</string>
     <string name="tk_how_lobby">Ваша нота: %1$s. Попробуйте: выше — прыжок, долгое «у-у-у» — сбор стаи. Старт — кнопкой ниже или на экране</string>
     <string name="tk_say_done">Вся стая дома!</string>
     <string name="tk_how_done">Место %1$d · %2$s</string>

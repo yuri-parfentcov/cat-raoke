@@ -631,12 +631,15 @@ def test_spectators_hear_which_games_are_open():
 def test_turkeys_state_is_cleaned():
     st = H.turkeys_state({"phase": "x", "id": "t" * 99,
                           "players": {"1": {"place": 9, "need": "fly", "note": 47.25, "zone": "own", "flock": 2,
-                                            "strays": 1, "in": 0, "done": 0, "time": 61.27},
-                                      "2": {"need": "jump", "zone": "loud", "note": "x"}, "7": {}, "y": {}}})
+                                            "strays": 1, "in": 0, "done": 0, "time": 61.27, "tune": "high",
+                                            "jump": 50.25},
+                                      "2": {"need": "jump", "zone": "loud", "note": "x", "tune": "sing"}, "7": {},
+                                      "y": {}}})
     assert st["phase"] == "lobby" and len(st["id"]) == 40 and st["n"] == 2
-    assert st["players"][1] == {"place": 4, "need": "wait", "note": 47.2, "zone": "own", "flock": 2, "strays": 1,
-                                "in": 0, "done": False, "time": 61.3}
+    assert st["players"][1] == {"place": 4, "need": "wait", "note": 47.2, "tune": "high", "jump": 50.2, "zone": "own",
+                                "flock": 2, "strays": 1, "in": 0, "done": False, "time": 61.3}
     assert st["players"][2]["need"] == "jump" and st["players"][2]["zone"] is None and st["players"][2]["note"] is None
+    assert st["players"][2]["tune"] is None and st["players"][2]["jump"] is None
     out = H.turkeys_for(st, 2)
     assert out["type"] == "turkeys" and out["me"]["need"] == "jump" and "players" not in out
     assert H.turkeys_for(st, 3)["me"] is None
@@ -659,6 +662,8 @@ def test_turkeys_page_hears_the_phones_and_tells_them_their_line(client):
             ph.send_text(json.dumps({"type": "turkeys", "cmd": "fly"}))
             ph.send_text(json.dumps({"type": "turkeys", "cmd": "start"}))
             assert until(stage, "turkeys_cmd") == {"type": "turkeys_cmd", "slot": 1, "cmd": "start"}
+            ph.send_text(json.dumps({"type": "turkeys", "cmd": "tune"}))   # the 🎚 button: learn my voice afresh
+            assert until(stage, "turkeys_cmd") == {"type": "turkeys_cmd", "slot": 1, "cmd": "tune"}
             stage.send_text(json.dumps({"type": "turkeys", "phase": "off"}))
             assert until(ph, "turkeys") == {"type": "turkeys", "phase": "off"}
     assert R.HUB.turkeys_stage is None and R.HUB.turkeys_msg is None and not R.HUB.listeners

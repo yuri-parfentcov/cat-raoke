@@ -60,11 +60,12 @@ def _r(midi: float | None) -> float | None:
 RACE_PHASES = {"lobby", "count", "run", "done"}
 RACE_CMDS = {"start"}
 TURKEYS_PHASES = {"lobby", "count", "run", "done"}
-TURKEYS_CMDS = {"start"}
+TURKEYS_CMDS = {"start", "tune"}    # tune: learn this player's voice afresh (its note and jump)
 # what a flock needs from its player's voice now (the phone shows it): bo-bo-bo on one's note, long strokes in the
 # water, a higher note at a fence, a long lower note for the strays; keep talking on the grain; done; nothing yet
 TURKEYS_NEEDS = {"walk", "swim", "jump", "gather", "keep", "done", "wait"}
 TURKEYS_ZONES = {"own", "high", "low", "odd"}
+TURKEYS_TUNES = {"own", "high"}   # tuning the voice: one's note, then the jump (null: tuned)
 HUNT_PHASES = {"lobby", "count", "run", "done"}
 FRAME_MAX = 3_000_000          # bytes of base64: a reload frame (a JPEG of ~1920×1440 grey is ~300 kB)
 # guests' reactions on the player's screen (a phone's microphone screen, the /party page): "clap" starts an ovation
@@ -211,7 +212,8 @@ def planets_state(msg: dict) -> dict:
 
 def turkeys_state(msg: dict) -> dict:
     """The turkey race page's state, cleaned: phase and each player's line — place, what the flock needs now, the
-    player's own note (MIDI, learnt from the voice), where the voice is against it now, the turkeys with the flock,
+    player's own note (MIDI, learnt from the voice) and where its jump starts, the tuning step, where the voice is
+    against it now, the turkeys with the flock,
     wandering off and home (over the line)."""
     players = {}
     for k, p in (msg.get("players") or {}).items() if isinstance(msg.get("players"), dict) else ():
@@ -221,6 +223,8 @@ def turkeys_state(msg: dict) -> dict:
         players[slot] = {"place": _num(p.get("place"), 0, MAX_PHONES),
                          "need": p.get("need") if p.get("need") in TURKEYS_NEEDS else "wait",
                          "note": _num(p.get("note"), 30, 100, 1),
+                         "tune": p.get("tune") if p.get("tune") in TURKEYS_TUNES else None,
+                         "jump": _num(p.get("jump"), 30, 110, 1),
                          "zone": p.get("zone") if p.get("zone") in TURKEYS_ZONES else None,
                          "flock": _num(p.get("flock"), 0, 9), "strays": _num(p.get("strays"), 0, 9),
                          "in": _num(p.get("in"), 0, 9), "done": bool(p.get("done")),

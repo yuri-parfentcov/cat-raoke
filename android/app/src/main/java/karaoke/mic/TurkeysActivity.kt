@@ -13,7 +13,8 @@ import kotlin.math.roundToInt
 /**
  * The turkey race (the /turkeys page on the karaoke screen) is played by voice alone: the microphone keeps streaming
  * in MicService and the screen works the voice out. This screen only says which sound the flock needs now (big enough
- * to read while making it), how the screen heard the last syllable, and where the turkeys are.
+ * to read while making it), how the screen heard the last syllable, and where the turkeys are. 🎚️ asks the screen to
+ * learn this player's voice afresh (3.7): "bo-bo-bo" in one's usual voice, then "bo!" higher, as for a jump.
  */
 class TurkeysActivity : Activity() {
 
@@ -37,6 +38,7 @@ class TurkeysActivity : Activity() {
     private lateinit var strays: TextView
     private lateinit var home: TextView
     private lateinit var start: Button
+    private lateinit var tune: Button
     private var shown: String? = null            // the hint on screen: a new one gives a little tap
     private val render: () -> Unit = { show() }
 
@@ -55,8 +57,10 @@ class TurkeysActivity : Activity() {
         strays = findViewById(R.id.tk_strays)
         home = findViewById(R.id.tk_home)
         start = findViewById(R.id.tk_start)
+        tune = findViewById(R.id.tk_tune)
         findViewById<View>(R.id.tk_close).setOnClickListener { finish() }
         start.setOnClickListener { MicService.current?.turkeysStart() }
+        tune.setOnClickListener { MicService.current?.turkeysTune() }   // the voice misheard: learn it afresh
     }
 
     override fun onResume() {
@@ -83,16 +87,24 @@ class TurkeysActivity : Activity() {
         return when {
             !Live.connected -> Hint("link", "📡", getString(R.string.tk_say_wait), getString(R.string.race_no_link), GREY)
             !Live.turkeysIn -> Hint("next", "⏳", getString(R.string.tk_say_wait), getString(R.string.tk_how_next), GREY)
+            // tuning the voice (the lobby, or the 🎚️ button in a race): one's note, then the jump
+            Live.turkeysTune == "own" && phase != "done" ->
+                Hint("tune_own", "🎚️", getString(R.string.tk_say_walk), getString(R.string.tk_how_tune_own), BROWN)
+            Live.turkeysTune == "high" && phase != "done" ->
+                Hint("tune_high", "⤴", getString(R.string.tk_say_tune_high), getString(R.string.tk_how_tune_high), CYAN)
             phase == "lobby" -> Hint("lobby", "🦃", getString(R.string.tk_say_walk),
                 if (Live.turkeysNote < 0) getString(R.string.tk_how_learn)
-                else getString(R.string.tk_how_lobby, noteName(Live.turkeysNote)), BROWN)
+                else if (Live.turkeysJump < 0) getString(R.string.tk_how_lobby, noteName(Live.turkeysNote))
+                else getString(R.string.tk_how_tuned, noteName(Live.turkeysNote), noteName(Live.turkeysJump)), BROWN)
             phase == "count" -> Hint("count", "🦃", getString(R.string.tk_say_ready), getString(R.string.tk_how_ready), BROWN)
             Live.turkeysDone -> Hint("done", "🏁", getString(R.string.tk_say_done),
                 getString(R.string.tk_how_done, Live.turkeysPlace, clock(Live.turkeysTime)), GREEN)
             phase == "done" -> Hint("over", "🏁", getString(R.string.tk_say_over), getString(R.string.tk_how_over), GREY)
             else -> when (Live.turkeysNeed) {
                 "swim" -> Hint("swim", "🏊", getString(R.string.tk_say_swim), getString(R.string.tk_how_swim), BLUE)
-                "jump" -> Hint("jump", "⤴", getString(R.string.tk_say_jump), getString(R.string.tk_how_jump), CYAN)
+                "jump" -> Hint("jump", "⤴", getString(R.string.tk_say_jump),
+                    if (Live.turkeysJump < 0) getString(R.string.tk_how_jump)
+                    else getString(R.string.tk_how_jump_from, noteName(Live.turkeysJump)), CYAN)
                 "gather" -> Hint("gather", "📣", getString(R.string.tk_say_gather), getString(R.string.tk_how_gather), ORANGE)
                 "keep" -> Hint("keep", "🌾", getString(R.string.tk_say_keep), getString(R.string.tk_how_keep), GOLD)
                 else -> Hint("walk", "🚶", getString(R.string.tk_say_walk), getString(R.string.tk_how_walk), BROWN)
@@ -154,5 +166,6 @@ class TurkeysActivity : Activity() {
         status.setTextColor(Live.color)
         start.visibility = if (Live.turkeysPhase == "lobby" || Live.turkeysPhase == "done") View.VISIBLE else View.GONE
         start.setText(if (Live.turkeysPhase == "done") R.string.race_again else R.string.race_start)
+        tune.visibility = if (Live.turkeysIn) View.VISIBLE else View.GONE
     }
 }

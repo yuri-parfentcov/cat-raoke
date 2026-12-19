@@ -300,6 +300,12 @@ class MicService : Service() {
         ws?.send(JSONObject().put("type", "turkeys").put("cmd", "start").toString())
     }
 
+    /** The turkey race: the 🎚️ button — the screen learns this player's voice afresh (the note, then the jump). */
+    fun turkeysTune() {
+        if (!Live.connected) return
+        ws?.send(JSONObject().put("type", "turkeys").put("cmd", "tune").toString())
+    }
+
     /** The planets: the "Start" button. */
     fun planetsStart() {
         if (!Live.connected) return
@@ -664,6 +670,8 @@ class MicService : Service() {
             Live.turkeysNeed = me.optString("need", "wait")
             Live.turkeysZone = if (me.isNull("zone")) null else me.optString("zone")
             Live.turkeysNote = if (me.isNull("note")) -1f else me.optDouble("note", -1.0).toFloat()
+            Live.turkeysJump = if (me.isNull("jump")) -1f else me.optDouble("jump", -1.0).toFloat()
+            Live.turkeysTune = if (me.isNull("tune")) null else me.optString("tune")
             Live.turkeysPlace = me.optInt("place", 0)
             Live.turkeysFlock = me.optInt("flock", 0)
             Live.turkeysStrays = me.optInt("strays", 0)

@@ -7,8 +7,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Build
@@ -37,8 +35,9 @@ import kotlin.math.sqrt
  * The spectator's screen (also open to a microphone waiting for its song): the reactions, and the phone itself as
  *  - a shaker: shaken to the beat it sounds like maracas here, and each hit goes to the karaoke screen, which places
  *    it on the song's notes (on the beat or not);
- *  - a lighter: held up, the flashlight on (or the screen, without one), its sway goes to the screen, where its
- *    flame sways the same way among the others;
+ *  - a lighter: held up, a flame on the bright screen (never the flashlight: in a small room torches turn the
+ *    evening into a morning party), its sway goes to the karaoke screen, where its flame sways the same way among the
+ *    others;
  *  - applause by shaking: how hard it is shaken goes to the screen, where the whole room's shaking fills a meter and
  *    sounds an ovation.
  * One at a time: the shaker and the applause read the same motion.
@@ -86,12 +85,10 @@ class FanActivity : Activity(), SensorEventListener {
     private var swayReady = false
     private var lightAt = 0L
 
-    // the sound and the light
+    // the sound
     private var pool: SoundPool? = null
     private var maraca = 0
     private val rnd = Random()
-    private var torch: String? = null
-    private var torchOn = false
 
     // the shaker's emoji: the maracas only on Android 14+ (Unicode 15), notes before that
     private val shakerEmoji = if (Build.VERSION.SDK_INT >= 34) "🪇" else "🎶"
@@ -126,7 +123,6 @@ class FanActivity : Activity(), SensorEventListener {
         accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         linear = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
         gravity = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        torch = findTorch()
         pool = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -178,7 +174,6 @@ class FanActivity : Activity(), SensorEventListener {
             Mode.LIGHTER -> {
                 val s = gravity ?: accel ?: return noSensor()
                 sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME)
-                setTorch(true)
                 window.attributes = window.attributes.apply { screenBrightness = 1f }
             }
         }
@@ -189,7 +184,6 @@ class FanActivity : Activity(), SensorEventListener {
         sm.unregisterListener(this)
         when (mode) {
             Mode.LIGHTER -> {
-                setTorch(false)
                 window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
                 MicService.current?.light(null)
                 big.rotation = 0f
@@ -218,7 +212,7 @@ class FanActivity : Activity(), SensorEventListener {
         hint.text = getString(when (mode) {
             Mode.NONE -> R.string.fan_hint_none
             Mode.SHAKER -> R.string.fan_hint_shaker
-            Mode.LIGHTER -> if (torch != null) R.string.fan_hint_lighter else R.string.fan_hint_lighter_screen
+            Mode.LIGHTER -> R.string.fan_hint_lighter
             Mode.CHEER -> R.string.fan_hint_cheer
         })
         showStatus()
@@ -313,28 +307,6 @@ class FanActivity : Activity(), SensorEventListener {
         if (now - lightAt >= LIGHT_MS) {
             lightAt = now
             MicService.current?.light(sway)
-        }
-    }
-
-    // ---- the light ----
-
-    private fun findTorch(): String? = try {
-        val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        cm.cameraIdList.firstOrNull { id ->
-            val c = cm.getCameraCharacteristics(id)
-            c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
-                c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        }
-    } catch (e: Exception) { null }
-
-    private fun setTorch(on: Boolean) {
-        val id = torch ?: return
-        if (on == torchOn) return
-        try {
-            (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(id, on)
-            torchOn = on
-        } catch (e: Exception) {                         // the camera busy elsewhere: the screen still shines
-            torchOn = false
         }
     }
 

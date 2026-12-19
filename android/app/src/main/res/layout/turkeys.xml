@@ -135,14 +135,35 @@
             android:layout_marginStart="5dp" />
     </LinearLayout>
 
-    <Button
-        android:id="@+id/tk_start"
+    <!-- 🎚️: learn my voice afresh (the note, then the jump); the start button in the lobby and after a race -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:backgroundTint="#FF4D8D"
-        android:text="@string/race_start"
-        android:textColor="#FFFFFF"
-        android:textSize="18sp"
-        android:visibility="gone" />
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/tk_tune"
+            android:layout_width="wrap_content"
+            android:layout_height="58dp"
+            android:backgroundTint="#2A2F3D"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="@string/tk_tune"
+            android:textAllCaps="false"
+            android:textColor="#E8EAF0"
+            android:textSize="17sp" />
+
+        <Button
+            android:id="@+id/tk_start"
+            android:layout_width="0dp"
+            android:layout_height="58dp"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:backgroundTint="#FF4D8D"
+            android:text="@string/race_start"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:visibility="gone" />
+    </LinearLayout>
 </LinearLayout>
