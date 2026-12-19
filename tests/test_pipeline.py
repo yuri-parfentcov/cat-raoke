@@ -321,6 +321,75 @@ def test_lines_whisper_lost_are_not_tied_to_the_next_repeat():
     assert raw[23][0] == 100.0 and raw[28][0] == 112.5 and raw[30][0] == 117.5   # the 4th chorus: its own lines
 
 
+def _repeated_chorus(voice):
+    """«Белая улыбка» in miniature: a chorus line written four times, Whisper heard three of them; `voice`: where else
+    the vocal track has singing (0.1 s frames)."""
+    c = "и мятный холодок во рту"
+    lyric = ["дневная луна в небе", "я иду", c, c, c, c, "я провожаю день"]
+    trans = _sung(lyric[0], 60) + _sung(c, 86.0) + _sung(c, 94.5) + _sung(c, 103.0) + _sung(lyric[6], 133.0)
+    voiced = [False] * 1500
+    for a, b in [(s, e) for _, s, e in trans] + [(72.0, 72.8)] + voice:   # «я иду» is sung, not heard
+        for f in range(int(a * 10), int(b * 10)):
+            voiced[f] = True
+    return [{"text": t} for t in lyric], trans, voiced
+
+
+def test_a_repeat_whisper_missed_is_found_by_the_pace_of_the_others():
+    """Before: the three heard repeats went to the first three chorus lines, so the 4th one was put after them (onto
+    the instrumental break) and the 1st one, sung before them, was missing. Repeats come at a steady pace: the
+    missing one is where that pace puts it on voice."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import anchor_lines, clean_transcript, hole_slots, transcript_holes
+
+    lines, trans, voiced = _repeated_chorus([(77.0, 79.5), (129.0, 132.0)])   # a breath before the next verse
+    clean = clean_transcript(trans)
+    slots = hole_slots(transcript_holes(clean, voiced), voiced)
+    old, _ = anchor_lines(lines, clean, slots)
+    assert old[2][0] == 86.0 and old[5] is None                  # the bug
+    raw, _ = anchor_lines(lines, clean, slots, voiced)
+    assert [raw[k][0] for k in (3, 4, 5)] == [86.0, 94.5, 103.0]
+    assert raw[2] == pytest.approx((77.0, 79.5))                 # the voice 8.5 s before the 2nd: the missing 1st
+    assert raw[1] is None and raw[6][0] == 133.0                 # «я иду» is still left to be placed by its text
+
+
+def test_repeats_stay_when_the_pace_puts_the_missing_one_after_them():
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import anchor_lines, clean_transcript, hole_slots, transcript_holes
+
+    lines, trans, voiced = _repeated_chorus([(111.5, 114.0)])
+    clean = clean_transcript(trans)
+    raw, _ = anchor_lines(lines, clean, hole_slots(transcript_holes(clean, voiced), voiced), voiced)
+    assert [raw[k][0] for k in (2, 3, 4)] == [86.0, 94.5, 103.0]
+    assert raw[5] == pytest.approx((111.5, 114.0))
+    lines, trans, voiced = _repeated_chorus([])                  # no voice where it could be: the match stays
+    clean = clean_transcript(trans)
+    slots = hole_slots(transcript_holes(clean, voiced), voiced)
+    assert anchor_lines(lines, clean, slots, voiced) == anchor_lines(lines, clean, slots)
+
+
+def test_voice_is_what_the_detector_hears_not_what_is_loud():
+    """A vocal track with the bass left in: as loud in the instrumental break as in the verse. Only the frames the
+    voice detector hears a voice in count; without the detector, loudness as before."""
+    import numpy as np
+
+    from karaoke.pipeline.align_lyrics_helper import voiced_mask
+
+    sr = 16000
+    t = np.arange(sr * 10) / sr
+    audio = (0.3 * np.sin(2 * np.pi * 55 * t)).astype(np.float32)   # 10 s of bass
+    audio[sr * 8:] *= 0.01                                         # the last 2 s nearly silent
+    vad = [0.0] * 100
+    for k in range(20, 50):                                        # the voice: 2–5 s
+        vad[k] = 0.9
+    vad[85] = 0.9                                                  # «voice» in the near-silence: too quiet to count
+    assert sum(voiced_mask(audio)) == 80                           # loudness: the whole bass part
+    mask = voiced_mask(audio, vad=vad)
+    assert [k for k, v in enumerate(mask) if v] == list(range(20, 50))
+    assert voiced_mask(audio, [("la", 7.0, 7.2)], vad=vad)[70]       # a heard word is voice anyway
+
+
 def test_unheard_lines_are_placed_by_aligning_their_text(monkeypatch):
     import pytest
 

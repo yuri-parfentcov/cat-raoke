@@ -18,6 +18,8 @@ import difflib
 import json
 import re
 import sys
+from itertools import combinations
+from math import comb
 from pathlib import Path
 
 VOWELS = "аеёиоуыэюяaeiouyáéíóúàèìòùâêîôûäëïöüåæøœ"
@@ -49,16 +51,56 @@ def transcribe_words(audio, language: str, size: str, model_a, meta) -> list[tup
     return words
 
 
+VAD_MIN = 0.1      # the voice detector's score (max over ±VAD_SPREAD_S) above which a frame is voice
+VAD_SPREAD_S = 0.5
+VAD_LOUD_DB = 20.0  # with the detector: voice is also at most this much below the loudest frame (quiet backing vocals)
+LOUD_ONLY = 0.25    # without it: frames louder than this share of the peak RMS
+
+
+def voice_scores(audio, frame_s: float = 0.1) -> list[float] | None:
+    """How much each frame sounds like a voice: whisperx's pyannote voice-activity model, max over ±VAD_SPREAD_S.
+    Loudness alone is not enough: a separated vocal track can keep the bass, a synth riff or the drums («Белая
+    улыбка» 2026-12-19: as loud in the 20-second instrumental break as in the verses). None if the model is missing."""
+    try:
+        import numpy as np
+        import torch
+        from whisperx.vads.pyannote import load_vad_model
+
+        seg = load_vad_model("cpu")({"waveform": torch.from_numpy(audio).unsqueeze(0), "sample_rate": 16000})
+    except Exception as e:  # noqa: BLE001
+        log(f"voice detector unavailable ({e}); voice by loudness")
+        return None
+    d = np.asarray(seg.data, dtype=float)
+    d = d.max(axis=-1) if d.ndim > 1 else d
+    sw = seg.sliding_window
+    frames = int(len(audio) / 16000 / frame_s)
+    acc, cnt = np.zeros(frames), np.zeros(frames)
+    for i, v in enumerate(d):
+        k = int((sw.start + i * sw.step + sw.duration / 2) / frame_s)
+        if 0 <= k < frames:
+            acc[k] += v
+            cnt[k] += 1
+    score = np.where(cnt > 0, acc / np.maximum(cnt, 1), 0.0)
+    r = round(VAD_SPREAD_S / frame_s)
+    return [float(score[max(0, k - r):k + r + 1].max()) for k in range(frames)]
+
+
 def voiced_mask(audio, trans: list[tuple[str, float, float]] | None = None, sr: int = 16000,
-                frame_s: float = 0.1) -> list[bool]:
-    """Frames with singing: where the transcript has words (±0.3 s), plus frames louder than 25 % of the peak."""
+                frame_s: float = 0.1, vad: list[float] | None = None) -> list[bool]:
+    """Frames with singing: where the transcript has words (±0.3 s), plus frames the voice detector (voice_scores)
+    hears a voice in and that are not much quieter than the loudest; without the detector, frames louder than
+    LOUD_ONLY of the peak."""
     import numpy as np
 
     n = int(sr * frame_s)
     frames = len(audio) // n
     rms = np.array([np.sqrt(np.mean(audio[i * n:(i + 1) * n] ** 2)) for i in range(frames)])
-    thr = float(rms.max()) * 0.25 if frames else 0.0
-    mask = [bool(v > thr) for v in rms]
+    peak = float(rms.max()) if frames else 0.0
+    if vad:
+        thr = peak * 10 ** (-VAD_LOUD_DB / 20)
+        mask = [bool(v > thr) and k < len(vad) and vad[k] > VAD_MIN for k, v in enumerate(rms)]
+    else:
+        mask = [bool(v > peak * LOUD_ONLY) for v in rms]
     for _, s0, e0 in trans or []:
         for f in range(max(0, int((s0 - 0.3) / frame_s)), min(frames, int((e0 + 0.3) / frame_s) + 1)):
             mask[f] = True
@@ -169,10 +211,130 @@ def hole_slots(holes: list[tuple[float, float, float]], voiced: list[bool], fram
     return slots
 
 
+REPEAT_SPLIT_S = 1.5  # transcript words of a repeated line further apart than this are two of its repeats
+REPEAT_WORD_S = 1.5   # a word's length counted for a repeat's span (Whisper stretches the last word over a pause)
+REPEAT_FIT_S = 1.5    # a repeat may start this far off the steady pace of the others (or 20 % of the pace)
+REPEAT_VOICED = 0.3   # a missing repeat goes where at least this share of its time is voiced
+REPEAT_SURE = 0.6     # … and if this share is, its window is the voice there: the stretch of voice around that
+REPEAT_REACH = 0.4    # time, up to this share of the pace either way (Whisper's word times run late on singing)
+REPEAT_GAP_S = 0.3    # a pause this short inside that stretch is still the same line
+REPEAT_WAYS = 5000    # more ways than this to give the heard repeats their lines (a long «la la la» outro): left as is
+
+
+def line_key(text: str) -> str:
+    return " ".join(n for n in (norm_word(w) for w in text.split()) if n)
+
+
+def repeat_runs(lines: list[dict]) -> list[tuple[int, int]]:
+    """Runs of the same line written several times in a row (a chorus line, an outro) → [(first, after last)]."""
+    runs, i = [], 0
+    while i < len(lines):
+        key, j = line_key(lines[i]["text"]), i + 1
+        while j < len(lines) and line_key(lines[j]["text"]) == key:
+            j += 1
+        if key and j - i >= 2:
+            runs.append((i, j))
+        i = j
+    return runs
+
+
+def fix_repeats(lines: list[dict], hits: dict[int, list[tuple[float, float, bool, bool]]], voiced: list[bool],
+                frame_s: float = 0.1) -> dict[int, list[tuple[float, float, bool, bool]]]:
+    """A line sung N times, Whisper heard fewer: the word match gives the heard repeats to the first lines of the run
+    («Белая улыбка» 2026-12-19: heard 2nd–4th «И мятный холодок во рту» → lines 1–3, the 4th line onto the instrumental
+    break after them, the 1st one missing before them). Repeats come at a steady pace, so each way of giving the heard
+    ones their lines puts the missing ones at a time — the way that puts them on voice wins; ties keep the match's.
+    A missing line whose time is clearly voiced gets that time as its window (a hit that is not a heard word); the
+    rest stay unanchored, to be placed by their text (place_runs) between the right neighbours."""
+    def voice(t0: float, t1: float) -> float:
+        fs = range(max(0, int(t0 / frame_s)), min(len(voiced), int(t1 / frame_s)))
+        return sum(1 for f in fs if voiced[f]) / max(1, len(fs))
+
+    for r0, r1 in repeat_runs(lines):
+        m = r1 - r0
+        words = sorted((h, k) for k in range(r0, r1) for h in hits.get(k, []) if h[3])
+        if not words:
+            continue
+        inst: list[list] = []  # [start, end, its word hits, the lines they went to]
+        for h, k in words:
+            e = min(h[1], h[0] + REPEAT_WORD_S)
+            if inst and h[0] - inst[-1][1] <= REPEAT_SPLIT_S:
+                inst[-1][1] = max(inst[-1][1], e)
+                inst[-1][2].append(h)
+                inst[-1][3].append(k)
+            else:
+                inst.append([h[0], e, [h], [k]])
+        if not 2 <= len(inst) < m or comb(m, len(inst)) > REPEAT_WAYS:
+            continue
+        starts = [x[0] for x in inst]
+        dur = sorted(x[1] - x[0] for x in inst)[len(inst) // 2]
+        cur = tuple(max(set(x[3]), key=x[3].count) - r0 for x in inst)
+        before = [e for k in range(r0) for _, e, _, real in hits.get(k, []) if real]
+        after = [s for k in range(r1, len(lines)) for s, _, _, real in hits.get(k, []) if real]
+        lo, hi = max(before, default=0.0), min(after, default=len(voiced) * frame_s)
+        best, best_score = None, -1.0
+        for pos in combinations(range(m), len(inst)):
+            # the steady pace through the heard repeats at these positions (least squares)
+            mq, ms = sum(pos) / len(pos), sum(starts) / len(starts)
+            var = sum((q - mq) ** 2 for q in pos)
+            pace = sum((q - mq) * (t - ms) for q, t in zip(pos, starts)) / var
+            at = lambda q: ms + (q - mq) * pace  # noqa: E731
+            if pace < dur or any(abs(at(q) - t) > max(REPEAT_FIT_S, 0.2 * pace) for q, t in zip(pos, starts)):
+                continue
+            missing = [q for q in range(m) if q not in pos]
+            if any(at(q) < lo - 0.5 or at(q) + dur > hi + 0.5 for q in missing):
+                continue
+            score = sum(voice(at(q), at(q) + dur) for q in missing) / len(missing)
+            if score > best_score + 1e-9 or (abs(score - best_score) <= 1e-9 and pos == cur):
+                best, best_score, ms_best, mq_best, pace_best = pos, score, ms, mq, pace
+        if best is None or best_score < REPEAT_VOICED:
+            continue
+        if best != cur:
+            for k in range(r0, r1):
+                hits.pop(k, None)
+            for q, x in zip(best, inst):
+                hits[r0 + q] = x[2]
+            log(f"lines {r0 + 1}..{r1} sung {m} times, {len(inst)} heard: they are repeats "
+                f"{', '.join(str(q + 1) for q in best)} (by their pace, {dur:.1f} s every {pace_best:.1f} s)")
+        for q in range(m):
+            t0 = ms_best + (q - mq_best) * pace_best
+            if q not in best and voice(t0, t0 + dur) >= REPEAT_SURE:
+                a, b = voice_around(voiced, t0, t0 + dur, REPEAT_REACH * pace_best, max(lo, t0 - pace_best / 2),
+                                    min(hi, t0 + pace_best / 2), frame_s)
+                hits[r0 + q] = [(a, b, True, False)]
+                log(f"line {r0 + q + 1}: the repeat Whisper did not hear, {a:.1f}–{b:.1f} s by the pace of the others")
+    return hits
+
+
+def voice_around(voiced: list[bool], t0: float, t1: float, reach: float, lo: float, hi: float,
+                 frame_s: float = 0.1) -> tuple[float, float]:
+    """The stretch of voice that t0…t1 falls on (pauses up to REPEAT_GAP_S inside), at most `reach` beyond it either
+    way and within lo…hi."""
+    gap = round(REPEAT_GAP_S / frame_s)
+    f0, f1 = int(t0 / frame_s), int(t1 / frame_s)
+    lo_f, hi_f = max(0, int(max(lo, t0 - reach) / frame_s)), min(len(voiced), int(min(hi, t1 + reach) / frame_s))
+    on = [f for f in range(max(f0, lo_f), min(f1, hi_f)) if voiced[f]]
+    if not on:
+        return t0, t1
+    a, b = on[0], on[-1]
+    while a - 1 >= lo_f and any(voiced[f] for f in range(max(lo_f, a - 1 - gap), a)):
+        a -= 1
+    while b + 1 < hi_f and any(voiced[f] for f in range(b + 1, min(hi_f, b + 2 + gap))):
+        b += 1
+    while a < b and not voiced[a]:
+        a += 1
+    while b > a and not voiced[b]:
+        b -= 1
+    return a * frame_s, (b + 1) * frame_s
+
+
 def anchor_lines(lines: list[dict], trans: list[tuple[str, float, float]],
-                 slots: list[float] | None = None) -> tuple[list[tuple[float, float] | None], int]:
+                 slots: list[float] | None = None,
+                 voiced: list[bool] | None = None) -> tuple[list[tuple[float, float] | None], int]:
     """Match lyric words to transcript words in order → (start, end) window per line where anchored.
-    slots: times inside passages Whisper lost (hole_slots) where lyric words may go unanchored."""
+    slots: times inside passages Whisper lost (hole_slots) where lyric words may go unanchored.
+    voiced: voice per 0.1 s (voiced_mask) — with it, the repeats of a line written several times are checked
+    (fix_repeats)."""
     lyric_words: list[tuple[int, str]] = []  # (line index, normalized word)
     for li, line in enumerate(lines):
         for w in line["text"].split():
@@ -182,15 +344,17 @@ def anchor_lines(lines: list[dict], trans: list[tuple[str, float, float]],
     if slots:
         trans = sorted(list(trans) + [("", t, t) for t in slots], key=lambda x: x[1])
     match = align_words([w for _, w in lyric_words], [w for w, _, _ in trans])
-    hits: dict[int, list[tuple[float, float, bool]]] = {}
+    hits: dict[int, list[tuple[float, float, bool, bool]]] = {}  # line → (start, end, exact, a heard word: not a slot)
     for (li, w), mj in zip(lyric_words, match):
         if mj is not None:
             tw, s, e = trans[mj]
-            hits.setdefault(li, []).append((s, e, tw == w))
+            hits.setdefault(li, []).append((s, e, tw == w, bool(tw)))
+    if voiced:
+        hits = fix_repeats(lines, hits, voiced)
     windows: list[tuple[float, float] | None] = []
     for li in range(len(lines)):
         h = hits.get(li) or []
-        exact = sum(1 for _, _, ok in h if ok)
+        exact = sum(1 for _, _, ok, _ in h if ok)
         if not (exact >= 1 or len(h) >= 2):
             windows.append(None)
             continue
@@ -201,7 +365,7 @@ def anchor_lines(lines: list[dict], trans: list[tuple[str, float, float]],
         while len(h) > 1 and h[-1][1] - h[0][0] > limit:
             mid = h[len(h) // 2][0]
             h.pop(-1 if abs(h[-1][0] - mid) >= abs(h[0][0] - mid) else 0)
-        windows.append((min(s for s, _, _ in h), max(e for _, e, _ in h)))
+        windows.append((min(x[0] for x in h), max(x[1] for x in h)))
     return windows, sum(1 for w in windows if w)
 
 
@@ -822,15 +986,18 @@ def align_lines(lines: list[dict], audio, trans: list[tuple[str, float, float]],
 
     total = len(audio) / 16000.0
     clean = clean_transcript(trans)
-    loud = voiced_mask(audio)
+    vad = voice_scores(audio)
+    loud = voiced_mask(audio, vad=vad)
+    log(f"voice in {sum(loud) / max(1, len(loud)) * 100:.0f} % of the vocal track"
+        + ("" if vad else " (by loudness alone)"))
     holes = transcript_holes(clean, loud)
     for s, e, v in holes:
         if v >= HOLE_MIN_S:
             log(f"no words heard in {s:.1f}–{e:.1f} s, though {v:.0f} s of it is sung")
-    raw, anchored = anchor_lines(lines, clean, hole_slots(holes, loud))
+    raw, anchored = anchor_lines(lines, clean, hole_slots(holes, loud), loud)
     if all(l.get("start") is not None for l in lines):
         raw, anchored = apply_lrc(lines, raw, total)
-    windows = fill_windows(lines, raw, total, voiced_mask(audio, clean), pad=False)
+    windows = fill_windows(lines, raw, total, voiced_mask(audio, clean, vad=vad), pad=False)
     windows, placed = place_runs(lines, raw, windows, audio, model_a, meta)
     windows = pad_windows(windows, total)
     log(f"anchored lines: {anchored}/{len(lines)}; placed by their text: {placed}")
