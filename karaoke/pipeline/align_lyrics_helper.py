@@ -10,7 +10,8 @@ result:   {"lines": [{"text", "start", "end", "words": [{"text","start","end"}],
 
 Steps: (1) if lines lack timing, transcribe with faster-whisper (word timestamps) and anchor the lyric words to the
 transcript with a monotonic sequence match; (2) give every line a time window (anchored, else interpolated);
-(3) whisperx.align each line's text inside its window (char-level); (4) syllabify words (pyhyphen, vowel fallback).
+(3) align the whole lyric over the whole track: each line's window becomes its span there (ctc_line_spans);
+(4) whisperx.align each line's text inside its window (char-level); (5) syllabify words (pyhyphen, vowel fallback).
 """
 from __future__ import annotations
 
@@ -535,17 +536,15 @@ CTC_CHUNK_S = 30.0  # the alignment model hears a long gap in pieces of this len
 RUN_MIN_SHARE = 0.3  # a run placed into less than this share of the time its text needs (or of the gap) piled up
 
 
-def ctc_chars(text: str, t0: float, t1: float, audio, model_a, meta) -> list[tuple[float, float] | None]:
-    """Forced alignment of `text` over audio t0…t1 (whisperx's trellis, the model run in CTC_CHUNK_S pieces, so a
-    minute-long gap does not need gigabytes) → (start, end) of every non-space character, None where unknown."""
-    import torch
-    from whisperx.alignment import backtrack_beam, get_trellis, merge_repeats
+def blank_id(meta) -> int:
+    return next((code for ch, code in meta["dictionary"].items() if ch in ("[pad]", "<pad>")), 0)
 
-    dictionary = meta["dictionary"]
-    blank_id = next((code for ch, code in dictionary.items() if ch in ("[pad]", "<pad>")), 0)
-    body = text.strip()
-    clean = ["|" if ch == " " else (ch if ch in dictionary else "*") for ch in body.lower()]
-    tokens = [dictionary.get(c, -1) for c in clean]
+
+def log_probs(audio, t0: float, t1: float, model_a, meta):
+    """The alignment model's log-probabilities over audio t0…t1 (frames × characters), run in CTC_CHUNK_S pieces,
+    so a whole song does not need gigabytes."""
+    import torch
+
     wave = torch.from_numpy(audio[int(t0 * 16000):int(t1 * 16000)]).unsqueeze(0)
     step = int(CTC_CHUNK_S * 16000)
     parts = []
@@ -556,11 +555,24 @@ def ctc_chars(text: str, t0: float, t1: float, audio, model_a, meta) -> list[tup
                 piece = torch.nn.functional.pad(piece, (0, 400 - piece.shape[1]))
             em = model_a(piece)[0] if meta["type"] == "torchaudio" else model_a(piece).logits
             parts.append(torch.log_softmax(em, dim=-1)[0])
-    emission = torch.cat(parts)
+    return torch.cat(parts)
+
+
+def ctc_chars(text: str, t0: float, t1: float, audio, model_a, meta) -> list[tuple[float, float] | None]:
+    """Forced alignment of `text` over audio t0…t1 (whisperx's trellis over log_probs) → (start, end) of every
+    non-space character, None where unknown."""
+    from whisperx.alignment import backtrack_beam, get_trellis, merge_repeats
+
+    dictionary = meta["dictionary"]
+    blank = blank_id(meta)
+    body = text.strip()
+    clean = ["|" if ch == " " else (ch if ch in dictionary else "*") for ch in body.lower()]
+    tokens = [dictionary.get(c, -1) for c in clean]
+    emission = log_probs(audio, t0, t1, model_a, meta)
     if emission.size(0) <= len(tokens):
         return [None] * sum(1 for ch in body if ch != " ")
-    trellis = get_trellis(emission, tokens, blank_id)
-    path = backtrack_beam(trellis, emission, tokens, blank_id, beam_width=2)
+    trellis = get_trellis(emission, tokens, blank)
+    path = backtrack_beam(trellis, emission, tokens, blank, beam_width=2)
     if path is None:
         return [None] * sum(1 for ch in body if ch != " ")
     segs = merge_repeats(path, "".join(clean))
@@ -634,6 +646,143 @@ def place_runs(lines: list[dict], raw: list[tuple[float, float] | None], windows
                     f"{lo:.1f}–{hi:.1f} s")
         i = j
     return out, placed
+
+
+# ---- the whole lyric over the whole track ----------------------------------------------------
+# Whisper's word times run late on singing, and on slow, held notes by seconds («Калейдоскоп» 2026-12-20: «Снег» 4 s
+# long, the chorus lines 5–6 s late); every window built from them inherits that. One forced alignment of the whole
+# lyric over the whole vocal track (the alignment model, Viterbi) as the line windows — 8 human-timed USDB songs,
+# 503 lines (2026-12-20): median line-start error 0.33 → 0.18 s, lines off by more than 1 s 112 → 51, by more than
+# 3 s 47 → 13. Worse: an outro sung with another number of repeats than written («You take my self control»): the
+# lines may go to other repeats than a person would pick. Costs ~30 s per song (~90 s with the large ru model).
+LINE_GAP_S = 1.5     # inside a line, characters further apart than this split it into clusters …
+STRAY_SHARE = 0.25   # … and an edge cluster with at most this share of the line's characters is a stray: the first
+                     # letter dragged back into the intro («All the lights…» 30 s early), the last pushed into a break
+LOW_P = 0.15         # a line whose characters the model gives less than this mean probability is placed unsurely;
+SHORT_LETTERS = 3    # if it is this short too («Ah», «Oh!»), it is a vocalise the model cannot find — it pulled the two
+                     # «Ah» of «Hijo de la luna» onto the next line — and goes between its neighbours, over the voice
+
+
+def ctc_tokens(lines: list[dict], dictionary: dict, blank: int) -> tuple[list[int], list[int]]:
+    """The lyric as the alignment model's character ids, words joined by its word separator; owner = the line of
+    each token (-1 for a separator). Characters the model does not know (digits, punctuation) are left out."""
+    sep = dictionary.get("|")
+    toks: list[int] = []
+    owner: list[int] = []
+    for li, line in enumerate(lines):
+        for w in line["text"].lower().replace("’", "'").split():
+            ids = []
+            for ch in w:
+                if ch not in dictionary and ch == "ё":
+                    ch = "е"
+                if ch in dictionary and dictionary[ch] != blank:
+                    ids.append(dictionary[ch])
+            if not ids:
+                continue
+            if toks and sep is not None:
+                toks.append(sep)
+                owner.append(-1)
+            toks += ids
+            owner += [li] * len(ids)
+    return toks, owner
+
+
+def line_core(chars: list[tuple[float, float, float]]) -> tuple[float, float, float] | None:
+    """A line's characters (start, end, probability) → (start, end, mean probability) without stray edge clusters."""
+    if not chars:
+        return None
+    clusters = [[chars[0]]]
+    for c in chars[1:]:
+        if c[0] - clusters[-1][-1][1] > LINE_GAP_S:
+            clusters.append([c])
+        else:
+            clusters[-1].append(c)
+    n = len(chars)
+    while len(clusters) > 1 and len(clusters[0]) <= STRAY_SHARE * n:
+        clusters.pop(0)
+    while len(clusters) > 1 and len(clusters[-1]) <= STRAY_SHARE * n:
+        clusters.pop()
+    kept = [c for cl in clusters for c in cl]
+    return kept[0][0], kept[-1][1], sum(c[2] for c in kept) / len(kept)
+
+
+def ctc_line_spans(lines: list[dict], audio, model_a, meta) -> list[tuple[float, float, float] | None]:
+    """Forced alignment of the whole lyric over the whole track → (start, end, mean probability) per line, None for a
+    line without known characters or when the alignment cannot run."""
+    import torch
+
+    try:
+        import torchaudio.functional as taf
+    except Exception as e:  # noqa: BLE001
+        log(f"whole-lyric alignment unavailable ({e})")
+        return [None] * len(lines)
+    blank = blank_id(meta)
+    toks, owner = ctc_tokens(lines, meta["dictionary"], blank)
+    total = len(audio) / 16000.0
+    try:
+        em = log_probs(audio, 0.0, total, model_a, meta)
+        if not toks or em.size(0) <= len(toks):
+            return [None] * len(lines)
+        path, scores = taf.forced_align(em.unsqueeze(0), torch.tensor([toks], dtype=torch.int32), blank=blank)
+        spans = taf.merge_tokens(path[0], scores[0].exp())
+    except Exception as e:  # noqa: BLE001
+        log(f"whole-lyric alignment failed ({e})")
+        return [None] * len(lines)
+    frame_s = total / em.size(0)
+    chars: list[list[tuple[float, float, float]]] = [[] for _ in lines]
+    for sp, li in zip(spans, owner):
+        if li >= 0:
+            chars[li].append((sp.start * frame_s, sp.end * frame_s, float(sp.score)))
+    return [line_core(c) for c in chars]
+
+
+def use_ctc_spans(lines: list[dict], windows: list[tuple[float, float]],
+                  spans: list[tuple[float, float, float] | None], voiced: list[bool] | None = None,
+                  frame_s: float = 0.1, lrc: list[tuple[float, float] | None] | None = None,
+                  ) -> tuple[list[tuple[float, float]], int]:
+    """Each line's window becomes its span in the whole-lyric alignment. With synced lyrics (lrc: their windows)
+    only where the span starts within LRC_TOL_S of the LRC time: a person timed those lines. A run of lines the
+    alignment could not find (no span, or a short line heard unsurely) goes between its neighbours over the voiced
+    frames there, by letter count; other lines left out keep their window, inside the neighbours' gap.
+    → (windows, lines taken from the alignment)."""
+    n = len(windows)
+    out = list(windows)
+    used = [False] * n
+    weak = [False] * n
+    for k, sp in enumerate(spans):
+        if sp is None or (sp[2] < LOW_P and sum(ch.isalpha() for ch in lines[k]["text"]) <= SHORT_LETTERS):
+            weak[k] = True
+            continue
+        if lrc is not None and (lrc[k] is None or abs(sp[0] - lrc[k][0]) > LRC_TOL_S):
+            continue
+        out[k] = (sp[0], max(sp[1], sp[0] + 0.1))
+        used[k] = True
+    k = 0
+    while k < n:
+        if used[k]:
+            k += 1
+            continue
+        j = k
+        while j < n and not used[j]:
+            j += 1
+        lo = out[k - 1][1] if k > 0 else 0.0
+        hi = out[j][0] if j < n else float("inf")
+        if lrc is None and 0 < k and j < n and hi > lo and all(weak[m] for m in range(k, j)):
+            frames = [f for f in range(round(lo / frame_s), round(hi / frame_s)) if voiced is None or
+                      (f < len(voiced) and voiced[f])] or [round(lo / frame_s)]
+            sizes = [max(1, sum(ch.isalpha() for ch in lines[m]["text"])) for m in range(k, j)]
+            starts = [frames[len(frames) * sum(sizes[:c]) // sum(sizes)] * frame_s for c in range(len(sizes))]
+            ends = starts[1:] + [min(hi, (frames[-1] + 1) * frame_s)]
+            for m, s, e in zip(range(k, j), starts, ends):
+                out[m] = (s, max(e, s + 0.1))
+        else:
+            for m in range(k, j):
+                s, e = max(out[m][0], lo), min(out[m][1], hi)
+                if e - s < 0.4:  # squeezed out: what is left between the neighbours
+                    s, e = lo, (min(hi, lo + 2.0) if hi > lo else lo + 0.4)
+                out[m] = (s, e)
+        k = j
+    return out, sum(used)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1008,12 +1157,19 @@ def align_lines(lines: list[dict], audio, trans: list[tuple[str, float, float]],
         if v >= HOLE_MIN_S:
             log(f"no words heard in {s:.1f}–{e:.1f} s, though {v:.0f} s of it is sung")
     raw, anchored = anchor_lines(lines, clean, hole_slots(holes, loud), loud)
-    if all(l.get("start") is not None for l in lines):
+    synced = all(l.get("start") is not None for l in lines)
+    if synced:
         raw, anchored = apply_lrc(lines, raw, total)
-    windows = fill_windows(lines, raw, total, voiced_mask(audio, clean, vad=vad), pad=False)
+    voiced = voiced_mask(audio, clean, vad=vad)
+    windows = fill_windows(lines, raw, total, voiced, pad=False)
     windows, placed = place_runs(lines, raw, windows, audio, model_a, meta)
-    windows = pad_windows(windows, total)
     log(f"anchored lines: {anchored}/{len(lines)}; placed by their text: {placed}")
+    spans = ctc_line_spans(lines, audio, model_a, meta)
+    windows, whole = use_ctc_spans(lines, windows, spans, voiced, lrc=raw if synced else None)
+    unsure = [k + 1 for k, sp in enumerate(spans) if sp is not None and sp[2] < LOW_P]
+    log(f"lines placed by aligning the whole lyric over the track: {whole}/{len(lines)}"
+        + (f"; placed unsurely (the model hardly hears their words): {', '.join(map(str, unsure))}" if unsure else ""))
+    windows = pad_windows(windows, total)
 
     segments = [{"start": s, "end": e, "text": l["text"]} for l, (s, e) in zip(lines, windows)]
     aligned = whisperx.align(segments, model_a, meta, audio, "cpu", return_char_alignments=True)

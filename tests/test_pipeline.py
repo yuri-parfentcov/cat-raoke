@@ -451,6 +451,64 @@ def test_edge_lines_are_not_stretched_over_an_outro_or_intro():
     assert out[0] == pytest.approx((90.0, 94.0))
 
 
+def test_whole_lyric_alignment_tokens():
+    from karaoke.pipeline.align_lyrics_helper import ctc_tokens
+
+    d = {"<pad>": 0, "|": 1, "е": 2, "л": 3, "к": 4, "а": 5, "'": 6, "i": 7, "m": 8}
+    toks, owner = ctc_tokens([{"text": "Ёлка 2"}, {"text": "I’m"}], d, 0)
+    assert toks == [2, 3, 4, 5, 1, 7, 6, 8]          # ё → е when the model has no ё; digits left out; ’ → '
+    assert owner == [0, 0, 0, 0, -1, 1, 1, 1]
+
+
+def test_whole_lyric_alignment_drops_stray_edge_letters():
+    """USDB 2026-12-20: the first letter of «All the lights in Miami…» dragged 30 s back into the intro, the last of
+    «Do harm» pushed into the instrumental break after it."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import line_core
+
+    word = [(41.7 + 0.2 * i, 41.8 + 0.2 * i, 0.5) for i in range(12)]
+    assert line_core([(11.0, 11.02, 0.1)] + word)[:2] == pytest.approx((41.7, 44.0))
+    do_harm = [(89.4, 89.5, .6), (89.6, 89.8, .6), (90.0, 90.2, .5), (90.3, 90.5, .5), (90.6, 90.8, .5)]
+    assert line_core(do_harm + [(114.0, 114.1, .05)])[:2] == pytest.approx((89.4, 90.8))
+    assert line_core(do_harm[:2] + [(x[0] + 3, x[1] + 3, x[2]) for x in do_harm[2:]])[:2] == pytest.approx((89.4, 93.8))
+    assert line_core([]) is None
+
+
+def test_whole_lyric_spans_become_the_windows():
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import use_ctc_spans
+
+    lines = [{"text": t} for t in ["dime luna de plata", "1 2 3", "hijo de la luna", "y las noches"]]
+    windows = [(10.0, 13.0), (15.0, 18.0), (20.0, 23.0), (30.0, 33.0)]
+    spans = [(9.5, 12.0, .5), None, (21.5, 24.0, .3), (36.0, 38.0, .2)]
+    out, n = use_ctc_spans(lines, windows, spans, None, lrc=windows)
+    # synced lyrics: a person timed the lines — a span far from its LRC time is not taken
+    assert n == 2 and out[0] == (9.5, 12.0) and out[2] == (21.5, 24.0) and out[3] == (30.0, 33.0)
+    assert out[1] == (15.0, 18.0)                         # no span: its own window, between the neighbours
+    out, n = use_ctc_spans(lines[:3], [(10.0, 13.0), (11.0, 14.0), (20.0, 23.0)],
+                           [(9.5, 12.0, .5), (13.5, 13.7, .5), (12.5, 15.0, .3)], None, lrc=[(10.0, 13.0)] * 3)
+    assert n == 2 and out[1] == pytest.approx((12.0, 12.5))  # kept inside the gap the neighbours' spans leave
+
+
+def test_vocalise_lines_go_between_their_neighbours_over_the_voice():
+    """«Hijo de la luna» 2026-12-20: the alignment model does not hear «Ah» in a sung «a-a-a-ah»; it put both «Ah»
+    lines into the second before «Hijo de la luna», 4–5 s after they are sung."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import use_ctc_spans
+
+    lines = [{"text": t} for t in ["qué pretendes hacer con un niño", "Ah", "Ah", "Hijo de la luna"]]
+    spans = [(78.0, 82.8, .66), (87.3, 89.3, .03), (89.3, 90.0, .01), (90.2, 93.6, .68)]
+    voiced = [78.0 <= f / 10 < 89.0 or f / 10 >= 90.2 for f in range(1000)]
+    out, n = use_ctc_spans(lines, [(0.0, 1.0)] * 4, spans, voiced)
+    assert n == 2 and out[0] == (78.0, 82.8) and out[3] == (90.2, 93.6)
+    assert out[1] == pytest.approx((82.8, 85.9)) and out[2] == pytest.approx((85.9, 89.0))
+    out, n = use_ctc_spans(lines, [(0.0, 1.0)] * 4, [spans[0], (84.0, 85.0, .5), spans[2], spans[3]], voiced)
+    assert out[1] == (84.0, 85.0)                         # heard surely: its own span
+
+
 def test_language_names_become_codes():
     from karaoke.pipeline.transcribe import lang_code
 
