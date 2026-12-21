@@ -231,5 +231,10 @@
   "🎤 Петь": "🎤 Sing",
   "✓ Спето": "✓ Sung",
   "Очистить очередь": "Clear the queue",
-  "Уже спели": "Already sung"
+  "Уже спели": "Already sung",
+  "⚠️ Похоже, в тексте не хватает повтора": "⚠️ The lyrics may be missing a repeat",
+  "Голос звучит одинаково в этих местах, а строки в них стоят разные:": "The voice sounds the same in these places, but different lines are placed there:",
+  "Послушайте эти места. Если там поют одно и то же, допишите повтор в тексте и пересчитайте время.": "Listen to these places. If the same words are sung there, add the repeat to the lyrics and re-time them.",
+  "✎ Заново по тексту": "✎ Re-time from text",
+  "Строки на месте — скрыть": "The lines are right — hide"
 }

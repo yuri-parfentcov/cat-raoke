@@ -206,7 +206,7 @@ def test_realign_job(web, tmp_path: Path, monkeypatch):
     def fake_align(wav, lines, artist, title, work, settings, log, language="", check_fit=True):
         got.update(lines=[ln["text"] for ln in lines], language=language, check_fit=check_fit)
         new = us.parse("#BPM:300\n#GAP:1500\n#LANGUAGE:Russian\n: 0 4 5 Ве\n: 4 4 5 тер \n: 8 4 5 воет \nE\n")
-        return new, 0.9, "ветер воет"
+        return new, 0.9, "ветер воет", [[[116.7, 128.8, [9, 10]], [128.7, 140.8, [11, 12]], [165.3, 176.8, []]]]
 
     monkeypatch.setattr(R, "to_wav", lambda src, dst, log: dst)
     monkeypatch.setattr(R, "notes_from_lyrics", fake_align)
@@ -224,5 +224,12 @@ def test_realign_job(web, tmp_path: Path, monkeypatch):
     assert out.get("CREATOR") == "karaoke-prep (lyrics aligned)" and E.editable_text(out) == "Ветер воет"
     row = db.song(sid)
     assert (row["note_count"], row["notes_source"], row["lyrics_fit"], row["language"]) == (3, "lyrics", 0.9, "Russian")
+    # the same voice holding different lines: the song page asks the host to listen there
+    page = client.get(f"/songs/{sid}").text
+    assert "в тексте не хватает повтора" in page
+    assert "1:56–2:08 (строки 9–10) · 2:08–2:20 (строки 11–12) · 2:45–2:56 (строк нет)" in page
+    r = client.post(f"/songs/{sid}/repeats/dismiss", follow_redirects=False)
+    assert r.status_code == 303 and db.song(sid)["repeats"] == ""
+    assert "в тексте не хватает повтора" not in client.get(f"/songs/{sid}").text
     assert [v["kind"] for v in E.versions(txt)] == ["realign"]
     assert not (tmp_path / "work" / f"job-{job_id}").exists()

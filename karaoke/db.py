@@ -155,6 +155,8 @@ class Database:
             if "lyrics_fit" not in scols:  # share of the known lyrics' words heard in the vocals (NULL = not checked)
                 self.conn.execute("ALTER TABLE songs ADD COLUMN lyrics_fit REAL")
                 self.conn.execute("ALTER TABLE songs ADD COLUMN heard TEXT DEFAULT ''")  # Whisper transcript
+            if "repeats" not in scols:  # the last alignment's stretches of the same voice holding different lines (JSON)
+                self.conn.execute("ALTER TABLE songs ADD COLUMN repeats TEXT DEFAULT ''")
             wcols = {r["name"] for r in self.conn.execute("PRAGMA table_info(warmups)")}
             if "singer" not in wcols:  # whose warm-up: the phone's name ('' = this computer's microphone)
                 self.conn.execute("ALTER TABLE warmups ADD COLUMN singer TEXT DEFAULT ''")

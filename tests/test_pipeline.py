@@ -510,6 +510,37 @@ def test_whole_lyric_span_ends_at_a_long_silence():
     assert n == 2 and out[1] == pytest.approx((185.8, 189.6))
 
 
+def test_the_same_voice_under_different_lines_is_a_repeat_the_lyric_lacks():
+    """«Калейдоскоп» 2026-12-21: the chorus is sung twice in a row (one take pasted again), the text had it once —
+    the aligner stretched its 4 lines over the 8 sung ones, and nothing said so."""
+    import numpy as np
+
+    from karaoke.pipeline.align_lyrics_helper import unwritten_repeats
+
+    sr = 16000
+    rng = np.random.default_rng(7)
+    take = [rng.standard_normal(int(2.5 * sr)).astype(np.float32) for _ in range(2)]   # the chorus's two lines
+    other = rng.standard_normal(int(5.0 * sr)).astype(np.float32)                       # a verse
+    gap = np.zeros(sr, dtype=np.float32)
+    audio = np.concatenate([gap, take[0], take[1], gap, other, gap, take[0], take[1], gap])   # chorus at 1 s and 13 s
+    voiced = [True] * (len(audio) * 10 // sr)
+
+    def line(text, a, b):
+        return {"text": text, "start": round(a * 1000), "end": round(b * 1000)}
+
+    written_once = [line("Снег растает и тогда", 1.0, 3.5), line("Засветит солнце", 3.5, 6.0),
+                    line("Метаясь между двух огней", 7.0, 9.5), line("Я забывала, что важней", 9.5, 12.0),
+                    line("Зима рассудит кто злодей", 13.0, 15.5), line("Тебя", 15.5, 18.0)]
+    found = unwritten_repeats(written_once, audio, voiced)
+    assert len(found) == 1
+    (a0, a1, here), (b0, b1, there) = found[0]
+    assert (a0, a1, here) == (1.0, 6.0, [1, 2]) and (b0, b1, there) == (13.0, 18.0, [5, 6])
+
+    written_twice = written_once[:4] + [line("Снег растает и тогда", 13.0, 15.5), line("Засветит солнце", 15.5, 18.0)]
+    assert unwritten_repeats(written_twice, audio, voiced) == []   # the repeat is in the text: nothing to say
+    assert unwritten_repeats(written_once, audio, [False] * len(voiced)) == []   # no voice there: not compared
+
+
 def test_vocalise_lines_go_between_their_neighbours_over_the_voice():
     """«Hijo de la luna» 2026-12-20: the alignment model does not hear «Ah» in a sung «a-a-a-ah»; it put both «Ah»
     lines into the second before «Hijo de la luna», 4–5 s after they are sung."""

@@ -170,5 +170,8 @@
   "не удалось скачать песни-примеры: {error}": "could not download the example songs: {error}",
   "скачанный архив с примерами повреждён": "the downloaded example archive is damaged",
   "Зритель {n}": "Spectator {n}",
-  "уже подключено {n} зрителей — больше экрану не показать": "{n} spectators are already connected: the screen can't show more"
+  "уже подключено {n} зрителей — больше экрану не показать": "{n} spectators are already connected: the screen can't show more",
+  "строки {n}": "lines {n}",
+  "строка {n}": "line {n}",
+  "строк нет": "no lines"
 }

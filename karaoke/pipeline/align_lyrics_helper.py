@@ -803,6 +803,155 @@ def use_ctc_spans(lines: list[dict], windows: list[tuple[float, float]],
     return out, sum(used)
 
 
+# ---- repeats the lyric may lack ---------------------------------------------------------------
+# A chorus is often one recorded take pasted in again, so the vocal track repeats itself sample for sample, while a
+# lyrics site may write the chorus out once («Калейдоскоп» 2026-12-21: sung twice in a row, written once — the
+# aligner stretched 4 lines over 8 sung ones, and the model, hardly hearing that singing, could not tell). Where the
+# voice of one line comes back in a stretch that holds other lines (or none), the text and the recording disagree.
+REPEAT_MATCH = 0.7       # a line's voice and another stretch correlate at least this well: the same take («Калейдоскоп»:
+                         # 0.82–0.87; other words on the same melody 0.19–0.55, the bleed of looped instruments)
+REPEAT_MIN_S = 2.0       # lines shorter than this are not compared (one sung word matches too easily) …
+REPEAT_MAX_S = 6.0       # … and of a longer line only its first this many seconds
+REPEAT_VOICED = 0.6      # only lines that are mostly voice: instrument bleed alone repeats exactly in looped songs
+REPEAT_EVIDENCE_S = 4.0  # a finding needs at least this much matched voice
+REPEAT_SAME = 0.75       # two lines whose letters agree this much are one line written twice
+
+
+def same_line(a: str, b: str) -> bool:
+    ka, kb = line_key(a).replace(" ", ""), line_key(b).replace(" ", "")
+    return bool(ka) and (ka == kb or difflib.SequenceMatcher(None, ka, kb).ratio() >= REPEAT_SAME)
+
+
+def voice_copies(audio, spans: list[tuple[float, float] | None], sr: int = 16000) -> list[tuple[int, float, float]]:
+    """Where else the voice of each span sounds: (span index, start of the copy, correlation) for every stretch of
+    the track whose waveform correlates with the span's at least REPEAT_MATCH (normalized cross-correlation)."""
+    import numpy as np
+
+    try:
+        from scipy.fft import irfft, next_fast_len, rfft
+    except ImportError:  # pragma: no cover - UltraSinger's venv has scipy
+        from numpy.fft import irfft, rfft
+
+        def next_fast_len(n: int) -> int:
+            return 1 << (n - 1).bit_length()
+
+    x = np.asarray(audio, dtype=np.float64)
+    longest = max((round((b - a) * sr) for a, b in (s for s in spans if s)), default=0)
+    if not longest or len(x) <= longest:
+        return []
+    size = next_fast_len(len(x) + longest)
+    spectrum = rfft(x, size)
+    energy = np.concatenate([[0.0], np.cumsum(x * x)])
+    out = []
+    for k, sp in enumerate(spans):
+        if not sp:
+            continue
+        a, n = round(sp[0] * sr), round((sp[1] - sp[0]) * sr)
+        seg = x[a:a + n]
+        if len(seg) < n or not seg.any():
+            continue
+        corr = irfft(spectrum * rfft(seg[::-1], size), size)[n - 1:len(x)]
+        window = np.sqrt(np.maximum(energy[n:] - energy[:-n], 0.0))
+        ncc = corr / (np.linalg.norm(seg) * window + 1e-9)
+        ncc[max(0, a - n):a + n] = 0.0  # itself
+        cand = np.flatnonzero(ncc >= REPEAT_MATCH)
+        taken: list[int] = []
+        for i in cand[np.argsort(-ncc[cand])]:
+            if all(abs(int(i) - j) >= n for j in taken):
+                taken.append(int(i))
+        out += [(k, i / sr, float(ncc[i])) for i in sorted(taken)]
+    return out
+
+
+def unwritten_repeats(lines: list[dict], audio, voiced: list[bool] | None, frame_s: float = 0.1,
+                      sr: int = 16000) -> list[list[tuple[float, float, list[int]]]]:
+    """Stretches of the voice that sound the same but hold different lines (or none): each finding is a group of such
+    stretches, as (start s, end s, numbers of the lines placed there), for a person to listen to. lines: the timed
+    lines (start / end in ms)."""
+    spans: list[tuple[float, float] | None] = []
+    for ln in lines:
+        s, e = ln["start"] / 1000, ln["end"] / 1000
+        e = min(e, s + REPEAT_MAX_S)
+        frames = range(int(s / frame_s), int(e / frame_s))
+        share = (sum(1 for f in frames if voiced is None or (f < len(voiced) and voiced[f])) / len(frames)
+                 if len(frames) else 0.0)
+        spans.append((s, e) if e - s >= REPEAT_MIN_S and share >= REPEAT_VOICED else None)
+
+    def placed(t0: float, t1: float) -> int | None:
+        """The line placed over most of t0…t1 (at least 30 % of it), if any."""
+        best, k = 0.3 * (t1 - t0), None
+        for j, ln in enumerate(lines):
+            ov = min(t1, ln["end"] / 1000) - max(t0, ln["start"] / 1000)
+            if ov > best:
+                best, k = ov, j
+        return k
+
+    # conflicts: a line's voice again where another line (or none) is placed → (line, shift to the copy)
+    conflicts = []
+    for k, t, _score in voice_copies(audio, spans, sr):
+        s, e = spans[k]  # type: ignore[misc]
+        j = placed(t, t + e - s)
+        if j is None or not same_line(lines[j]["text"], lines[k]["text"]):
+            conflicts.append((k, t - s))
+    # blocks: lines next to each other whose voice comes back at the same shift → (stretch, its copy, seconds)
+    blocks: list[tuple[tuple[float, float], tuple[float, float], float]] = []
+    conflicts.sort(key=lambda c: c[1])
+    same_shift: list[list[tuple[int, float]]] = []
+    for c in conflicts:
+        if same_shift and c[1] - same_shift[-1][-1][1] <= 0.6:
+            same_shift[-1].append(c)
+        else:
+            same_shift.append([c])
+    for cl in same_shift:
+        cl.sort()
+        runs = [[cl[0]]]
+        for c in cl[1:]:
+            if c[0] - runs[-1][-1][0] <= 2:
+                runs[-1].append(c)
+            else:
+                runs.append([c])
+        for run in runs:
+            ks = [c[0] for c in run]
+            shift = sum(c[1] for c in run) / len(run)
+            a, b = min(spans[k][0] for k in ks), max(spans[k][1] for k in ks)  # type: ignore[index]
+            got = sum(spans[k][1] - spans[k][0] for k in ks)  # type: ignore[index]
+            blocks.append(((a, b), (a + shift, b + shift), got))
+    # stretches: blocks and copies that overlap by half are one stretch; findings: stretches linked by blocks
+    stretches: list[list[float]] = []
+
+    def node(t0: float, t1: float) -> int:
+        for n, st in enumerate(stretches):
+            if min(t1, st[1]) - max(t0, st[0]) > 0.5 * min(t1 - t0, st[1] - st[0]):
+                st[0], st[1] = min(st[0], t0), max(st[1], t1)
+                return n
+        stretches.append([t0, t1])
+        return len(stretches) - 1
+
+    edges = [(node(*src), node(*dst), got) for src, dst, got in blocks]
+    parent = list(range(len(stretches)))
+
+    def root(n: int) -> int:
+        while parent[n] != n:
+            parent[n] = parent[parent[n]]
+            n = parent[n]
+        return n
+
+    for a, b, _got in edges:
+        parent[root(a)] = root(b)
+    found = []
+    for r in sorted({root(a) for a, _b, _g in edges}):
+        if sum(g for a, _b, g in edges if root(a) == r) < REPEAT_EVIDENCE_S:
+            continue
+        group = []
+        for n in sorted((n for n in range(len(stretches)) if root(n) == r), key=lambda m: stretches[m][0]):
+            t0, t1 = stretches[n]
+            there = [j + 1 for j, ln in enumerate(lines)
+                     if min(t1, ln["end"] / 1000) - max(t0, ln["start"] / 1000) > 0.3 * min(t1 - t0, 1.5)]
+            group.append((round(t0, 1), round(t1, 1), there))
+        found.append(group)
+    return found
+
+
 # ---------------------------------------------------------------------------------------------
 _hyph = {}
 
@@ -1152,16 +1301,17 @@ def main() -> int:
     log(f"transcript words: {len(trans)}")
     Path(sys.argv[2]).with_suffix(".transcript.json").write_text(
         json.dumps([[w, round(a, 2), round(b, 2)] for w, a, b in trans], ensure_ascii=False), encoding="utf-8")
-    out_lines, anchored = align_lines(lines, audio, trans, model_a, meta, lang)
-    Path(sys.argv[2]).write_text(json.dumps({"lines": out_lines, "anchored": anchored,
-                                             "interpolated": len(lines) - anchored}, ensure_ascii=False), encoding="utf-8")
+    out_lines, anchored, repeats = align_lines(lines, audio, trans, model_a, meta, lang)
+    Path(sys.argv[2]).write_text(json.dumps({"lines": out_lines, "anchored": anchored, "interpolated": len(lines) - anchored,
+                                             "repeats": repeats}, ensure_ascii=False), encoding="utf-8")
     log(f"aligned {len(out_lines)} lines")
     return 0
 
 
 def align_lines(lines: list[dict], audio, trans: list[tuple[str, float, float]], model_a, meta,
-                lang: str) -> tuple[list[dict], int]:
-    """The lyric lines + Whisper's words → timed lines with syllables. → (lines, number anchored by the transcript)"""
+                lang: str) -> tuple[list[dict], int, list]:
+    """The lyric lines + Whisper's words → timed lines with syllables. → (lines, number anchored by the transcript,
+    stretches of the same voice holding different lines: unwritten_repeats)"""
     import whisperx
 
     total = len(audio) / 16000.0
@@ -1283,7 +1433,15 @@ def align_lines(lines: list[dict], audio, trans: list[tuple[str, float, float]],
         if line["syllables"]:
             line["start"] = line["syllables"][0]["start"]
             line["end"] = line["syllables"][-1]["end"]
-    return out_lines, anchored
+    try:
+        repeats = unwritten_repeats(out_lines, audio, loud)
+    except Exception as e:  # noqa: BLE001
+        log(f"repeat check unavailable ({e})")
+        repeats = []
+    for group in repeats:
+        log("WARN the same voice, different lines — a repeat the lyric lacks? "
+            + "; ".join(f"{a:.1f}–{b:.1f} s: lines {', '.join(map(str, there)) or 'none'}" for a, b, there in group))
+    return out_lines, anchored, repeats
 
 
 if __name__ == "__main__":

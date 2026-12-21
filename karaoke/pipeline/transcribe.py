@@ -154,10 +154,11 @@ def _run_ultrasinger(cmd: list[str], out_dir: Path, settings: Settings, log: Log
 
 def notes_from_lyrics(vocals_wav: Path, lines: list[dict], artist: str, title: str, work: Path,
                       settings: Settings, log: LogFn, language: str = "",
-                      check_fit: bool = True) -> tuple[ultrastar.Song, float | None, str]:
+                      check_fit: bool = True) -> tuple[ultrastar.Song, float | None, str, list]:
     """Known lyrics → forced alignment (helper in UltraSinger's venv) → syllable notes → UltraSinger re-pitch.
-    Returns (notes, fit, heard): fit = share of the lyric words Whisper heard in the vocals (None = cannot tell),
-    heard = that transcript. check_fit: lyrics that clearly do not fit raise LyricsMismatch (found online; text
+    Returns (notes, fit, heard, repeats): fit = share of the lyric words Whisper heard in the vocals (None = cannot
+    tell), heard = that transcript, repeats = stretches where the same voice holds different lines (a repeat the
+    lyric may lack: [[[start s, end s, [line numbers]], …], …], see the helper's unwritten_repeats). check_fit: lyrics that clearly do not fit raise LyricsMismatch (found online; text
     the user pasted is trusted)."""
     if not ultrasinger_available(settings):
         raise PipelineError(f"UltraSinger not installed at {settings.ultrasinger_dir} (see README)")
@@ -184,6 +185,7 @@ def notes_from_lyrics(vocals_wav: Path, lines: list[dict], artist: str, title: s
             log, cwd=settings.ultrasinger_dir)
     res = json.loads((align_dir / "res.json").read_text(encoding="utf-8"))
     log(f"alignment: {res['anchored']} lines anchored by the transcript, {res['interpolated']} placed by interpolation")
+    repeats = res.get("repeats") or []
     transcript = align_dir / "res.transcript.json"  # the helper's Whisper words: [[word, start, end], ...]
     heard = " ".join(w[0] for w in json.loads(transcript.read_text(encoding="utf-8"))) if transcript.exists() else ""
     fit = words_fit(" ".join(l["text"] for l in lines), heard)
@@ -235,7 +237,7 @@ def notes_from_lyrics(vocals_wav: Path, lines: list[dict], artist: str, title: s
     pitched.set("TITLE", title)
     pitched.set("LANGUAGE", lang)
     log(f"lyrics-aligned notes: {len(pitched.notes)} notes in {len(res['lines'])} lines")
-    return pitched, fit, heard
+    return pitched, fit, heard, repeats
 
 
 def generate_notes(vocals_wav: Path, artist: str, title: str, work: Path, settings: Settings,

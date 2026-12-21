@@ -276,6 +276,9 @@ The song's page → **✎ Lyrics and sync** — changes without reprocessing:
   follow.
 - **Re-time from text** — paste the lyrics (plain or LRC with timestamps) and the program aligns them again to the
   song's existing vocals: a few minutes, no downloading or separating.
+- If the voice sounds the same in places that hold different lines — most often a chorus sung once more than the
+  lyrics write it — the song's page warns and names those places: listen there, add the repeat to the lyrics and
+  re-time them, or hide the warning if the lines are right.
 
 Every save puts the previous version into a history (the last 30): **↶ Back to before…** undoes one step at a time.
 

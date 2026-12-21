@@ -23,6 +23,7 @@ class Realigned:
     language: str
     fit: float | None
     heard: str
+    repeats: list  # the same voice holding different lines: a repeat the lyric may lack (notes_from_lyrics)
 
 
 def realign(folder: Path, base: str, artist: str, title: str, lyrics: str, language: str, work: Path,
@@ -42,7 +43,7 @@ def realign(folder: Path, base: str, artist: str, title: str, lyrics: str, langu
     log(f"vocals: {vocals.name}; {len(lines)} lyric lines")
     wav = to_wav(vocals, work / "vocals.wav", log)
     progress("notes", 30)
-    new, fit, heard = notes_from_lyrics(wav, lines, artist, title, work, settings, log,
+    new, fit, heard, repeats = notes_from_lyrics(wav, lines, artist, title, work, settings, log,
                                         language=language or song.get("LANGUAGE"), check_fit=False)
     progress("assemble", 90)
     out = ultrastar.Song(headers=dict(song.headers), body=new.body)
@@ -55,4 +56,4 @@ def realign(folder: Path, base: str, artist: str, title: str, lyrics: str, langu
     out.set("CREATOR", "karaoke-prep (lyrics aligned)")
     lyrics_edit.save(txt, out, "realign")
     log(f"saved {txt.name}: {len(out.notes)} notes (the previous version is in {lyrics_edit.HISTORY_DIR})")
-    return Realigned(note_count=len(out.notes), language=out.get("LANGUAGE"), fit=fit, heard=heard)
+    return Realigned(note_count=len(out.notes), language=out.get("LANGUAGE"), fit=fit, heard=heard, repeats=repeats)

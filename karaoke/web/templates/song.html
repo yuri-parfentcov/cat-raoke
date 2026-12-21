@@ -75,6 +75,17 @@
       {% if song.language %}<span class="badge">{{ song.language }}</span>{% endif %}
       {% if song.yt_id %}<span class="badge"><a href="https://www.youtube.com/watch?v={{ song.yt_id }}" target="_blank">YouTube {{ song.yt_id }}</a></span>{% endif %}
     </p>
+    {% if repeats %}
+    <div class="note warn" id="repeatWarn">
+      <b>{{ _("⚠️ Похоже, в тексте не хватает повтора") }}</b><br>
+      {{ _("Голос звучит одинаково в этих местах, а строки в них стоят разные:") }}
+      <ul style="margin:6px 0">{% for group in repeats %}<li>{% for st in group %}{{ st.at }} ({{ st.lines }}){% if not loop.last %} · {% endif %}{% endfor %}</li>{% endfor %}</ul>
+      {{ _("Послушайте эти места. Если там поют одно и то же, допишите повтор в тексте и пересчитайте время.") }}
+      <form method="post" action="/songs/{{ song.id }}/repeats/dismiss" style="margin:8px 0 0">
+        <a class="btn small" href="/songs/{{ song.id }}/edit?tab=realign">{{ _("✎ Заново по тексту") }}</a>
+        <button class="btn small">{{ _("Строки на месте — скрыть") }}</button></form>
+    </div>
+    {% endif %}
     <p class="muted">{% if play_stats and play_stats.plays %}{{ _("🎤 Пели {n} {times}", n=play_stats.plays, times=play_stats.plays|plural('раз', 'раза', 'раз')) }}{% if play_stats.plays_done %} {{ _("(до конца — {n})", n=play_stats.plays_done) }}{% endif %}, {{ _h('последний раз <span title="{when}">{ago}</span>', when=play_stats.last_played|when, ago=play_stats.last_played|ago) }}{% else %}{{ _("Ещё не пели в браузере") }}{% endif %}
       · {{ _h('добавлена <span title="{when}">{ago}</span>', when=song.created_at|when, ago=song.created_at|ago) }}</p>
     <p class="muted">{{ _h("Папка: <code>{folder}</code>", folder=song.folder) }}</p>

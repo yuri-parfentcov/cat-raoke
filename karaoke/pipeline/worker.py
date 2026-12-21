@@ -46,8 +46,9 @@ class Worker(threading.Thread):
         res = realign(Path(s["folder"]), s["base"], s["artist"], s["title"], job["lyrics"] or "", job["language"] or "",
                       work, settings, log, progress)
         self.db.exec("UPDATE songs SET note_count=?, language=?, notes_source='lyrics', lyrics_fit=?, heard=?, "
-                     "lyric_offset=0, updated_at=? WHERE id=?",
-                     (res.note_count, res.language or s["language"] or "", res.fit, res.heard[:20000], now(), s["id"]))
+                     "repeats=?, lyric_offset=0, updated_at=? WHERE id=?",
+                     (res.note_count, res.language or s["language"] or "", res.fit, res.heard[:20000],
+                      json.dumps(res.repeats) if res.repeats else "", now(), s["id"]))
         self.db.update_job(int(job["id"]), status="done", step="done", percent=100, finished_at=now(), song_id=s["id"])
         cleanup_work(work)
 
@@ -126,6 +127,7 @@ class Worker(threading.Thread):
                 has_cover=1 if (a.folder / f"{a.base} [CO].jpg").exists() else 0,
                 needs_redo=0,  # rebuilt → the host's "переделать" mark is done
                 lyrics_fit=res.lyrics_fit, heard=res.heard,
+                repeats=json.dumps(res.repeats) if res.repeats else "",
             )
             flush()
             self.db.update_job(job_id, status="done", step="done", percent=100, finished_at=now(),

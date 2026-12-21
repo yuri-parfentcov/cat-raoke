@@ -48,6 +48,7 @@ class PrepareResult:
     language: str
     lyrics_fit: float | None = None  # share of the lyric words heard in the vocals (notes_source "lyrics")
     heard: str = ""                  # Whisper transcript of the vocals: later name / lyrics checks compare to it
+    repeats: list = field(default_factory=list)  # the same voice holding different lines (notes_source "lyrics")
 
 
 def _usdb_client(settings: Settings, log: LogFn) -> UsdbClient | None:
@@ -258,6 +259,7 @@ def prepare(req: SongRequest, settings: Settings, work: Path, log: LogFn = print
     notes_source = ("keep" if req.notes == "keep" else "usdb") if song is not None else "auto"
     lyrics_fit: float | None = None
     heard = ""
+    repeats: list = []
     if song is None:
         progress("notes", 50)
         lyrics: Lyrics | None = None
@@ -272,7 +274,7 @@ def prepare(req: SongRequest, settings: Settings, work: Path, log: LogFn = print
             # Unless the words are not what is sung: then they are another song's (a same-named one).
             for attempt in (1, 2):
                 try:
-                    song, lyrics_fit, heard = notes_from_lyrics(
+                    song, lyrics_fit, heard, repeats = notes_from_lyrics(
                         stems.vocals, lyrics.lines, acquired.artist, acquired.title, work, settings, log,
                         language=req.language, check_fit=not lyrics.source.startswith("manual"))
                     notes_source = "lyrics"
@@ -311,7 +313,7 @@ def prepare(req: SongRequest, settings: Settings, work: Path, log: LogFn = print
     return PrepareResult(assembled=assembled, notes_source=notes_source, usdb_id=usdb_id,
                          yt_id=acquired.yt_id, duration=acquired.duration, note_count=len(song.notes),
                          language=song.get("LANGUAGE"), lyrics_fit=lyrics_fit if notes_source == "lyrics" else None,
-                         heard=heard)
+                         heard=heard, repeats=repeats if notes_source == "lyrics" else [])
 
 
 def cleanup_work(work: Path) -> None:

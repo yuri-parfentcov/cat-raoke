@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import shutil
 import threading
 import time
@@ -623,9 +624,49 @@ def _song_page(request: Request, s, status_code: int = 200, **extra) -> HTMLResp
     resp = render(request, "song.html", song=s, lyrics=lyrics, files=files, play_stats=state.db.song_play_stats(song_id),
                   best_scores=state.db.song_best_scores(song_id, min_part=_scores.RECORD_PART),
                   score_tuned=_scores.SCORE_TUNED, record_part=_scores.RECORD_PART,
-                  prev_lyrics=prev["lyrics"] if prev else "", fit_ok=FIT_OK, **extra)
+                  prev_lyrics=prev["lyrics"] if prev else "", fit_ok=FIT_OK, repeats=_repeat_findings(s), **extra)
     resp.status_code = status_code
     return resp
+
+
+def _repeat_findings(s) -> list[list[dict]]:
+    """The last alignment's stretches of the same voice holding different lines (a repeat the lyric may lack), for
+    the song page: per finding [{"at": "1:57–2:09", "lines": "строки 9–10"}, …]."""
+    try:
+        groups = json.loads(s["repeats"] or "[]") if "repeats" in s.keys() else []
+    except ValueError:
+        return []
+
+    def mmss(t: float) -> str:
+        return f"{int(t // 60)}:{int(t % 60):02d}"
+
+    def numbers(ns: list[int]) -> str:
+        runs: list[list[int]] = []
+        for n in sorted(ns):
+            if runs and n == runs[-1][-1] + 1:
+                runs[-1].append(n)
+            else:
+                runs.append([n])
+        return ", ".join(f"{r[0]}–{r[-1]}" if len(r) > 1 else str(r[0]) for r in runs)
+
+    out = []
+    for group in groups:
+        items = []
+        for a, b, there in group:
+            lines = (_("строки {n}", n=numbers(there)) if len(there) > 1 else _("строка {n}", n=there[0])) if there \
+                else _("строк нет")
+            items.append({"at": f"{mmss(a)}–{mmss(b)}", "lines": lines})
+        out.append(items)
+    return out
+
+
+@app.post("/songs/{song_id}/repeats/dismiss")
+def song_repeats_dismiss(song_id: int):
+    """«Строки на месте»: the host listened to the stretches the repeat warning named, and the lines are right."""
+    if not state.db.song(song_id):
+        raise HTTPException(404)
+    state.db.exec("UPDATE songs SET repeats='' WHERE id=?", (song_id,))
+    return RedirectResponse(f"/songs/{song_id}", status_code=303)
 
 
 @app.post("/songs/{song_id}/rename")
