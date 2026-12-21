@@ -736,6 +736,24 @@ def ctc_line_spans(lines: list[dict], audio, model_a, meta) -> list[tuple[float,
     return [line_core(c) for c in chars]
 
 
+def cut_at_silence(start: float, end: float, voiced: list[bool] | None, frame_s: float = 0.1) -> float:
+    """The end of a line sung from start: a line is not sung across EDGE_GAP_S without voice. Where the alignment hears
+    a line's words hardly at all it may spread its letters over a long silence to a stray sound — «Калейдоскоп»'s last
+    line ran over a 22-s outro to 213 s, its last syllable sung there — so its span ends where such a stretch begins
+    (once some voice has been sung in it)."""
+    if voiced is None:
+        return end
+    last_voice, quiet = None, 0
+    for f in range(max(0, round(start / frame_s)), min(len(voiced), round(end / frame_s))):
+        if voiced[f]:
+            last_voice, quiet = f, 0
+        elif last_voice is not None:
+            quiet += 1
+            if quiet * frame_s >= EDGE_GAP_S:
+                return (last_voice + 1) * frame_s
+    return end
+
+
 def use_ctc_spans(lines: list[dict], windows: list[tuple[float, float]],
                   spans: list[tuple[float, float, float] | None], voiced: list[bool] | None = None,
                   frame_s: float = 0.1, lrc: list[tuple[float, float] | None] | None = None,
@@ -755,7 +773,7 @@ def use_ctc_spans(lines: list[dict], windows: list[tuple[float, float]],
             continue
         if lrc is not None and (lrc[k] is None or abs(sp[0] - lrc[k][0]) > LRC_TOL_S):
             continue
-        out[k] = (sp[0], max(sp[1], sp[0] + 0.1))
+        out[k] = (sp[0], max(cut_at_silence(sp[0], sp[1], voiced, frame_s), sp[0] + 0.1))
         used[k] = True
     k = 0
     while k < n:

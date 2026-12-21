@@ -492,6 +492,24 @@ def test_whole_lyric_spans_become_the_windows():
     assert n == 2 and out[1] == pytest.approx((12.0, 12.5))  # kept inside the gap the neighbours' spans leave
 
 
+def test_whole_lyric_span_ends_at_a_long_silence():
+    """«Калейдоскоп» 2026-12-21: the model hardly heard the last chorus line and spread its letters from 185.8 s over
+    the 22-s outro to a stray sound at 213 s — its last syllable was sung there."""
+    import pytest
+
+    from karaoke.pipeline.align_lyrics_helper import cut_at_silence, use_ctc_spans
+
+    voiced = [185.0 <= f / 10 < 189.6 or 211.0 <= f / 10 < 214.0 for f in range(2200)]
+    assert cut_at_silence(185.8, 213.7, voiced) == pytest.approx(189.6)
+    assert cut_at_silence(185.8, 192.0, voiced) == 192.0        # 2.4 s without voice before the span ends: kept
+    assert cut_at_silence(186.0, 213.7, None) == 213.7
+    quiet_start = [f / 10 >= 190.0 for f in range(2200)]       # a span starting in silence (its voice comes later)
+    assert cut_at_silence(185.8, 195.0, quiet_start) == 195.0
+    lines = [{"text": "Засветят звёзды, в отражении я"}, {"text": "Пишу в подъезде: я люблю тебя"}]
+    out, n = use_ctc_spans(lines, [(182.0, 185.0), (185.0, 189.0)], [(182.5, 185.7, .2), (185.8, 213.7, .1)], voiced)
+    assert n == 2 and out[1] == pytest.approx((185.8, 189.6))
+
+
 def test_vocalise_lines_go_between_their_neighbours_over_the_voice():
     """«Hijo de la luna» 2026-12-20: the alignment model does not hear «Ah» in a sung «a-a-a-ah»; it put both «Ah»
     lines into the second before «Hijo de la luna», 4–5 s after they are sung."""
