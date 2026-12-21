@@ -51,6 +51,7 @@ one Windows computer: no cloud, no subscription, no graphics card.
 - [Games](#games): [Voice Race](#voice-race) · [Hunt](#hunt) · [Planets](#planets) · [Turkey Trot](#turkey-trot)
 - [Interface language](#interface-language)
 - [Under the hood](#under-the-hood)
+- [Authors](#authors)
 - [License](#license)
 
 ## How it fits together
@@ -745,6 +746,15 @@ branding/            the logo and icon; make_assets.py makes every picture from 
 - It installs from the source folder (`pip install -e`): the data lives next to the code.
 
 </details>
+
+## Authors
+
+Cat RaOke is made by Yuri Parfentcov and the studio Zen Republic Digital Agency.
+
+- **Yuri Parfentcov**: [@yuri-parfentcov](https://github.com/yuri-parfentcov), <yuri.parfentcov@gmail.com>
+- **Zen Republic Digital Agency**: [zenrepublic.agency](https://zenrepublic.agency), <info@zenrepublic.es>
+
+Bugs and ideas go to [Issues](https://github.com/yuri-parfentcov/cat-raoke/issues); anything else, by email.
 
 ## License
 

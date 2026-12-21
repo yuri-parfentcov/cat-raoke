@@ -53,6 +53,7 @@ Cat RaOke превращает в караоке любую песню. Найд
   [индюшачьи бега](#индюшачьи-бега)
 - [Язык интерфейса](#язык-интерфейса)
 - [Под капотом](#под-капотом)
+- [Авторы](#авторы)
 - [Лицензия](#лицензия)
 
 ## Как это устроено
@@ -736,6 +737,15 @@ branding/            логотип и значок; make_assets.py делает
 - Устанавливается из папки с исходниками (`pip install -e`): данные лежат рядом с кодом.
 
 </details>
+
+## Авторы
+
+Cat RaOke делают Yuri Parfentcov и студия Zen Republic Digital Agency.
+
+- **Yuri Parfentcov**: [@yuri-parfentcov](https://github.com/yuri-parfentcov), <yuri.parfentcov@gmail.com>
+- **Zen Republic Digital Agency**: [zenrepublic.agency](https://zenrepublic.agency), <info@zenrepublic.es>
+
+Ошибки и идеи — в [Issues](https://github.com/yuri-parfentcov/cat-raoke/issues), остальное — на почту.
 
 ## Лицензия
 
