@@ -139,6 +139,9 @@ def test_qt_panel_smoke(monkeypatch):
         assert pump_until(lambda: tab.address.url.text() == "http://karaoke.d")
         assert tab.address.qr_url.text() == "http://192.168.1.36/party"
         assert tab.clients.tree.topLevelItem(0).text(1) == "192.168.1.50"
+        about = tab.about.text()
+        assert "Разработка и маркетинг: <b>Zen Republic Digital Agency</b>" in about and tab.about.openExternalLinks()
+        assert 'href="https://zenrepublic.agency"' in about and 'href="mailto:info@zenrepublic.es"' in about
         gui.tray.refresh_menu()
         assert "&&" in gui.tray.a_job.text() and gui.tray.a_addr.text().startswith("Адрес для ТВ: http://karaoke.d")
         assert not gui.tray.a_start.isVisible() and gui.tray.a_stop.isVisible()
@@ -191,6 +194,7 @@ def test_qt_follows_the_interface_language_live(monkeypatch, tmp_path):
         set_site_language("en")
         assert pump_until(lambda: gui.window.windowTitle() == "Cat RaOke — panel")
         assert gui.tray.a_panel.text() == "Open the panel"
+        assert gui.window.server_tab.about.text().startswith("Development and marketing: <b>Zen Republic")
         set_site_language("ru")
         assert pump_until(lambda: gui.window.windowTitle() == "Cat RaOke — панель")
         assert gui.tray.a_panel.text() == "Открыть панель"

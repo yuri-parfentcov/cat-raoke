@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
                                QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
                                QSystemTrayIcon, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import config, i18n
+from .. import DEVELOPER, config, i18n
 from ..config import load_settings
 from ..i18n import N_, _
 from . import addresses
@@ -550,6 +550,19 @@ class ClientsCard(Card):
                           + _("открытых TCP-соединений: {n}", n=c.get("tcp", 0)))
 
 
+def about_label() -> QLabel:
+    """The window's last line: who develops Cat RaOke, with the site and the e-mail as links."""
+    d = DEVELOPER
+    link = f"color: {ACCENT2}; text-decoration: none;"
+    lb = label(_("Разработка и маркетинг: <b>{name}</b>", name=html.escape(d["name"]))
+               + f' · <a href="{d["site"]}" style="{link}">{html.escape(d["site"].split("//", 1)[-1])}</a>'
+               + f' · <a href="mailto:{d["email"]}" style="{link}">{html.escape(d["email"])}</a>',
+               muted=True, rich=True)
+    lb.setOpenExternalLinks(True)
+    lb.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+    return lb
+
+
 class ServerTab(QWidget):
     def __init__(self, gui: Gui) -> None:
         super().__init__()
@@ -566,6 +579,8 @@ class ServerTab(QWidget):
         row.addWidget(self.clients, 13, Qt.AlignmentFlag.AlignTop)
         v.addLayout(row)
         v.addStretch(1)
+        self.about = about_label()
+        v.addWidget(self.about)
 
     def render(self, snap: dict) -> None:
         self.address.show_server(snap["server"].get("state"))

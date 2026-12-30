@@ -6,6 +6,7 @@ On Windows the venv python.exe is a launcher that runs the real interpreter as i
 tree: it is always stopped as a whole (like the old `Stop-Process` recipe)."""
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import threading
@@ -27,12 +28,19 @@ def _is_serve(cmdline: list[str] | None) -> bool:
     return any(c[i:i + 3] == SERVE_ARGS for i in range(len(c)))
 
 
-def find_servers() -> list[psutil.Process]:
-    """Running `-m karaoke serve` process trees, as their top process (the venv launcher), oldest first."""
+def _same_folder(a: str, b: Path) -> bool:
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def find_servers(root: Path | None = None) -> list[psutil.Process]:
+    """Running `-m karaoke serve` process trees, as their top process (the venv launcher), oldest first; with root,
+    only this program's — the ones started in its folder: the Store copy and a source checkout on one computer must
+    not adopt (or stop as «a second copy») each other's server."""
     found = []
     for p in psutil.process_iter(["pid", "name", "cmdline", "create_time"]):
         try:
-            if (p.info["name"] or "").lower().startswith("python") and _is_serve(p.info["cmdline"]):
+            if ((p.info["name"] or "").lower().startswith("python") and _is_serve(p.info["cmdline"])
+                    and (root is None or _same_folder(p.cwd(), root))):
                 found.append(p)
         except psutil.Error:
             continue
@@ -118,7 +126,7 @@ class ServerSupervisor:
     # --- public ---------------------------------------------------------------------
     def begin(self, adopt: bool = True) -> None:
         if adopt:
-            servers = find_servers()
+            servers = find_servers(self.root)
             if servers:
                 self.proc, self.adopted = servers[0], True
                 self.started_at = servers[0].info["create_time"]

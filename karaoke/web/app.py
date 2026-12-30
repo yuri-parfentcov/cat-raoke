@@ -17,8 +17,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import escape
 
-from .. import examples, i18n, songfiles, ultrastar
-from ..config import ROOT, SEPARATION_MODELS, WHISPER_MODELS, Settings, load_settings
+from .. import DEVELOPER, examples, i18n, paths, songfiles, ultrastar
+from .. import models as _models
+from ..config import DATA_DIR, SEPARATION_MODELS, WHISPER_MODELS, Settings, load_settings
 from ..control import addresses
 from ..db import Database, now
 from ..i18n import N_, _, _h, plural
@@ -88,6 +89,7 @@ templates.env.globals["asset"] = asset
 templates.env.globals["can_manage"] = _pin.can_manage   # the host's buttons are not shown to guests
 templates.env.globals["examples_songs"] = examples.SONGS   # the empty library's "Download example songs"
 templates.env.globals["examples_mb"] = examples.SIZE_MB
+templates.env.globals["developer"] = DEVELOPER             # settings: «О программе»
 
 # translated where shown (settings_page)
 PLAYER_BACKGROUNDS = [("video", N_("YouTube-ролик: исходный или найденный клип (без звука)")), ("aurora", N_("Сияние")),
@@ -1160,7 +1162,7 @@ def settings_page(request: Request, saved: int = 0, err: str = "", restarted: in
     settings = load_settings()
     return render(request, "settings.html", models=[(m, _(d)) for m, d in SEPARATION_MODELS],
                   whisper_models=WHISPER_MODELS, backgrounds=[(c, _(n)) for c, n in PLAYER_BACKGROUNDS],
-                  saved=saved, err=err, restarted=restarted, running_port=running_port(request), root=ROOT,
+                  saved=saved, err=err, restarted=restarted, running_port=running_port(request), root=DATA_DIR,
                   ultrasinger_ok=ultrasinger_available(settings), pin_set=bool(_pin.current_hash()), pin_done=pin,
                   pin_err=pin_err)
 
@@ -1182,6 +1184,47 @@ def _tray(method: str, path: str, timeout: float = 2.0) -> dict | None:
 def tray_manages_server() -> bool:
     st = _tray("GET", "/api/state", timeout=1.5)
     return bool(st) and (st.get("server") or {}).get("state") not in (None, "unmanaged")
+
+
+def _size(n: int) -> str:
+    if n >= 10**9:
+        return _("{n} ГБ", n=f"{n / 10**9:.1f}")
+    return _("{n} МБ", n=f"{n / 10**6:.0f}" if n >= 10**7 else f"{n / 10**6:.1f}")
+
+
+def _models_view(request: Request, note: str = "", note_kind: str = "ok"):
+    """Настройки → Модели: what the processing has downloaded, delete, download ahead (karaoke/models.py)."""
+    s = load_settings()
+    items = _models.listing(s)
+    return templates.TemplateResponse(request, "settings_models.html", {
+        "groups": [(k, _(label), [m for m in items if m.kind == k]) for k, label in _models.KINDS.items()],
+        "total": sum(m.size for m in items if not m.bundled), "size": _size, "models_dir": s.models_dir, "hub": _models.hf_hub(),
+        "torch": _models.torch_checkpoints(),
+        "dl": _models.DOWNLOADER, "busy": state.db.active_job_count(), "note": note, "note_kind": note_kind,
+        "language": str(s.pipeline.get("language") or i18n.lang()), "us_ok": ultrasinger_available(s)})
+
+
+@app.get("/settings/models", response_class=HTMLResponse)
+def settings_models(request: Request):
+    return _models_view(request)
+
+
+@app.post("/settings/models/delete", response_class=HTMLResponse)
+def settings_models_delete(request: Request, key: str = Form(...)):
+    if state.db.active_job_count() or _models.DOWNLOADER.running:
+        return _models_view(request, _("Сейчас идёт обработка или загрузка — удалите модель, когда она закончится."),
+                            "warn")
+    m = _models.delete(load_settings(), key)
+    return _models_view(request, _("Удалено: {name} ({size}).", name=_(m.label), size=_size(m.size)) if m
+                        else _("Такой модели уже нет."), "ok" if m else "warn")
+
+
+@app.post("/settings/models/download", response_class=HTMLResponse)
+def settings_models_download(request: Request, language: str = Form("")):
+    if state.db.active_job_count():
+        return _models_view(request, _("Сейчас идёт обработка песен — скачайте модели, когда она закончится."), "warn")
+    _models.DOWNLOADER.start(load_settings(), language)
+    return _models_view(request)
 
 
 @app.get("/settings/addresses", response_class=HTMLResponse)
@@ -1266,7 +1309,10 @@ async def settings_save(request: Request):
 # --- phones as microphones: where to get the app (the protocol is in karaoke/live) ----------
 
 def _apk_path() -> Path:
-    return load_settings().db_path.parent / "app" / "karaoke-mic.apk"
+    """data/app/karaoke-mic.apk next to the database (tools/build_app.py puts it there), else the one that comes with
+    the installed program."""
+    own = load_settings().db_path.parent / "app" / "karaoke-mic.apk"
+    return own if own.exists() else paths.BUNDLED_APP / "karaoke-mic.apk"
 
 
 def lan_base(request: Request) -> str:

@@ -173,5 +173,16 @@
   "уже подключено {n} зрителей — больше экрану не показать": "{n} spectators are already connected: the screen can't show more",
   "строки {n}": "lines {n}",
   "строка {n}": "line {n}",
-  "строк нет": "no lines"
+  "строк нет": "no lines",
+  "модель разделения голоса": "the voice separation model",
+  "Whisper": "Whisper",
+  "модель выравнивания": "the alignment model",
+  "Разделение голоса": "Voice separation",
+  "Распознавание слов (Whisper)": "Word recognition (Whisper)",
+  "Выравнивание текста по голосу — своя модель для каждого языка": "Aligning lyrics to the voice — one model per language",
+  "{n} ГБ": "{n} GB",
+  "Сейчас идёт обработка или загрузка — удалите модель, когда она закончится.": "Songs are being processed or models downloaded — delete the model when that is over.",
+  "Удалено: {name} ({size}).": "Deleted: {name} ({size}).",
+  "Такой модели уже нет.": "That model is already gone.",
+  "Сейчас идёт обработка песен — скачайте модели, когда она закончится.": "Songs are being processed — download the models when that is over."
 }

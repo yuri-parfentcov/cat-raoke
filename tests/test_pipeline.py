@@ -75,6 +75,19 @@ def test_assemble_builds_song_folder(tmp_path: Path):
     assert len(list((tmp_path / "songs").iterdir())) == 1
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg required")
+def test_import_local_wav(tmp_path: Path):
+    """A .wav brought in («Добавить», inbox) was copied to source.wav and then converted onto itself: ffmpeg refused."""
+    from karaoke.pipeline.fetch import import_local
+
+    src = tmp_path / "Cat - Song.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", str(src)],
+                   check=True)
+    got = import_local(src, tmp_path / "acquire", lambda _m: None)
+    assert got.wav.name == "source.wav" and got.wav.stat().st_size > 0
+    assert got.original != got.wav and (got.artist, got.title) == ("Cat", "Song")
+
+
 def test_long_title_fits_windows_path(tmp_path: Path):
     artist = "Karting-Gusteshov-про картинг"
     title = "Всем детям бывшей СССР посвящается «Я тебе, конечно, верю, разве могут быть сомненья»"

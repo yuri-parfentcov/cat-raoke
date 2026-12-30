@@ -109,8 +109,19 @@
         <div class="muted" style="font-size:.8rem">{{ _("Положите сюда аудио- или видеофайлы (mp3, flac, m4a, wav, mp4…) — через несколько секунд каждый станет задачей обработки, как при загрузке через «Добавить». Исполнитель и название берутся из тегов файла или из имени «Исполнитель - Название». После обработки файл переносится в подпапку _done. Подпапки не просматриваются. Удобно, чтобы добавить много песен сразу или чтобы торрент-клиент складывал сюда готовые загрузки.") }}</div>
       </div>
     </div>
-    <div class="muted" style="font-size:.8rem">{{ _("Путь можно указать полностью (например, {example}) или относительно папки программы ({root}).", example="D:\\Music\\Karaoke", root=root) }}</div>
+    <div class="muted" style="font-size:.8rem">{{ _("Путь можно указать полностью (например, {example}) или относительно папки данных программы ({root}).", example="D:\\Music\\Karaoke", root=root) }}</div>
   </div>
   <button class="btn primary">{{ _("Сохранить") }}</button>
 </form>
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">{{ _("Модели") }}</h2>
+  <p class="muted" style="font-size:.867rem">{{ _("Нейросети для обработки песен скачиваются сами, когда нужны впервые. Здесь видно, что уже скачано и сколько места занимает; ненужное можно удалить.") }}</p>
+  <div hx-get="/settings/models" hx-trigger="load" hx-swap="outerHTML"><div class="load-ind"><span class="spinner"></span>{{ _("Смотрю, что скачано…") }}</div></div>
+</div>
+<div class="card" id="about">
+  <h2 style="margin-top:0">{{ _("О программе") }}</h2>
+  <div>{{ _h("Разработка и маркетинг: <b>{name}</b>", name=developer.name) }}</div>
+  <div style="margin-top:6px"><a href="{{ developer.site }}" target="_blank" rel="noopener">{{ developer.site|replace('https://', '') }}</a>
+    · <a href="mailto:{{ developer.email }}">{{ developer.email }}</a></div>
+</div>
 {% endblock %}

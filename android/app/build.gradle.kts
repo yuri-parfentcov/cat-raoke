@@ -19,7 +19,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "karaoke.mic"
+        // the app's name for Android and Google Play: never change it again (the code stays in package karaoke.mic)
+        applicationId = "es.zenrepublic.catraoke"
         minSdk = 24
         targetSdk = 37
         versionCode = 31

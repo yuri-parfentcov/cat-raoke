@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 
+from .. import paths
 from .common import (LogFn, PipelineError, extract_embedded_cover, probe_tags, split_artist_title, ssl_context,
                      square_cover, to_wav)
 from .identify import split_video_title
@@ -80,7 +81,7 @@ def download_youtube(url_or_id: str, dest: Path, log: LogFn) -> Acquired:
         "quiet": True,
         "no_warnings": False,
         "retries": 3,
-        "remote_components": ["ejs:github"],
+        "remote_components": paths.ytdlp_remote_components(),
     }
     log(f"yt-dlp: {url}")
     with yt_dlp.YoutubeDL(opts) as ydl:
@@ -114,7 +115,8 @@ def import_local(path: Path, dest: Path, log: LogFn) -> Acquired:
     if not path.exists():
         raise PipelineError(f"file not found: {path}")
     dest.mkdir(parents=True, exist_ok=True)
-    original = dest / ("source" + path.suffix.lower())
+    suffix = path.suffix.lower()
+    original = dest / (("original" if suffix == ".wav" else "source") + suffix)   # a .wav: not over source.wav
     shutil.copy2(path, original)
     log(f"imported {path.name}")
     tags, duration = probe_tags(original)

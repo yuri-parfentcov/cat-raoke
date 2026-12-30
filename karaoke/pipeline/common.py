@@ -10,6 +10,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import paths
+
 LogFn = Callable[[str], None]
 ProgressFn = Callable[[str, int], None]  # (step, percent 0-100)
 
@@ -64,6 +66,10 @@ def print_log(msg: str) -> None:
 
 
 def ffmpeg_bin(name: str = "ffmpeg") -> str:
+    """The ffmpeg that comes with the program (installed), else the one on PATH."""
+    bundled = paths.BUNDLED_FFMPEG / f"{name}.exe"
+    if bundled.is_file():
+        return str(bundled)
     exe = shutil.which(name)
     if not exe:
         raise PipelineError(f"{name} not found in PATH")

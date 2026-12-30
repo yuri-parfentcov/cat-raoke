@@ -1,0 +1,45 @@
+{# Настройки → Модели (GET /settings/models; deleting and downloading answer with it too). While a download runs it
+   asks for itself again every 2 s. #}
+<div id="models"{% if dl.running %} hx-get="/settings/models" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if note %}<div class="note {{ note_kind }}">{{ note }}</div>{% endif %}
+  {% for kind, label, items in groups %}
+  <div style="margin-top:{{ '0' if loop.first else '14px' }}"><b>{{ label }}</b></div>
+  {% if items %}
+  <table>
+    {% for m in items %}
+    <tr>
+      <td>{{ _(m.label) }}{% if m.in_use %} <span class="badge ok">{{ _("выбрана в настройках") }}</span>{% endif %}
+        {% if m.bundled %} <span class="badge">{{ _("входит в программу") }}</span>{% endif %}
+        {% if m.label != m.name %}<div class="muted" style="font-size:.8rem">{{ m.name }}</div>{% endif %}</td>
+      <td style="white-space:nowrap;width:1%">{{ size(m.size) }}</td>
+      <td style="width:1%">{% if not m.bundled %}<button type="button" class="btn small" hx-post="/settings/models/delete" hx-vals='{"key": {{ m.key|tojson }}}'
+          hx-target="#models" hx-swap="outerHTML" hx-confirm="{{ _('Удалить «{name}»? Модель скачается заново, когда понадобится.', name=_(m.label)) }}"
+          {% if busy or dl.running %}disabled title="{{ _('Сейчас идёт обработка или загрузка') }}"{% endif %}>{{ _("Удалить") }}</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <div class="muted" style="font-size:.867rem">{{ _("Не скачано: скачается при первой песне, которой понадобится.") }}</div>
+  {% endif %}
+  {% endfor %}
+  <div class="muted" style="font-size:.867rem;margin-top:10px">{{ _("Всего: {size}.", size=size(total)) }}
+    {{ _("Модели разделения: {path}. Whisper и выравнивание: {hub} и {torch}.", path=models_dir, hub=hub, torch=torch) }}</div>
+
+  <div style="margin-top:14px">
+    {% if dl.running %}
+    <div class="load-ind"><span class="spinner"></span>{{ _("Скачивается: {step}", step=dl.step_label()) }}</div>
+    {% if dl.last_line() %}<div class="muted" style="font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ dl.last_line() }}</div>{% endif %}
+    {% else %}
+    {% if dl.error %}<div class="note warn">{{ _("Не скачалось: {err}", err=dl.error) }}</div>
+    {% elif dl.done_at %}<div class="note ok">{{ _("Модели скачаны.") }}</div>{% endif %}
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+      <div><label>{{ _("Язык песен для модели выравнивания") }}</label>
+        <input type="text" name="language" id="models-lang" value="{{ language }}" maxlength="8" style="max-width:8em" placeholder="ru, en…"></div>
+      <div><button type="button" class="btn primary" hx-post="/settings/models/download" hx-include="#models-lang"
+          hx-target="#models" hx-swap="outerHTML" {% if busy %}disabled title="{{ _('Сейчас идёт обработка песен') }}"{% endif %}>{{ _("Скачать заранее") }}</button></div>
+    </div>
+    <div class="muted" style="font-size:.867rem">{{ _("Скачает модель разделения и Whisper, выбранные выше в «Обработке», и модель выравнивания для языка (пусто — без неё), чтобы первая песня не ждала загрузки. Всего от 0,5 до 4 ГБ: модель выравнивания для одного языка весит от 0,4 до 3,8 ГБ.") }}
+      {% if not us_ok %}{{ _("UltraSinger не найден: скачается только модель разделения.") }}{% endif %}</div>
+    {% endif %}
+  </div>
+</div>

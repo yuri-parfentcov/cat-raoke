@@ -32,6 +32,29 @@ def test_presence_touch_and_prune():
 
 # --- supervisor ----------------------------------------------------------------------------------
 
+def test_find_servers_only_adopts_this_programs_server(monkeypatch, tmp_path):
+    from karaoke.control import supervisor
+
+    mine, store = tmp_path / "karaoke", tmp_path / "dist" / "CatRaOke"
+
+    class P:
+        def __init__(self, pid, cwd, cmd=("python.exe", "-m", "karaoke", "serve"), ppid=1):
+            self.pid, self._cwd, self._ppid = pid, str(cwd), ppid
+            self.info = {"pid": pid, "name": "python.exe", "cmdline": list(cmd), "create_time": float(pid)}
+
+        def cwd(self):
+            return self._cwd
+
+        def ppid(self):
+            return self._ppid
+
+    procs = [P(10, mine), P(11, mine, ppid=10), P(20, store), P(30, mine, cmd=("python.exe", "-m", "karaoke", "control"))]
+    monkeypatch.setattr(supervisor.psutil, "process_iter", lambda attrs=None: iter(procs))
+    assert [p.pid for p in supervisor.find_servers(mine)] == [10]          # the launcher, not its child
+    assert [p.pid for p in supervisor.find_servers(store)] == [20]
+    assert [p.pid for p in supervisor.find_servers()] == [10, 20]
+
+
 def test_is_serve():
     assert _is_serve(["python.exe", "-m", "karaoke", "serve"])
     assert not _is_serve(["python.exe", "-m", "karaoke", "control"])

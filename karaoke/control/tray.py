@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from .. import i18n
+from .. import i18n, paths
 from ..config import ROOT, Settings, load_settings
 from ..i18n import N_, _
 
@@ -269,13 +269,16 @@ def run(port: int | None = None, manage_server: bool = True, tray: bool = True, 
 
 def launch(port: int | None = None) -> int:
     """The «Cat RaOke» shortcut: running → open the panel; not running → start it via the scheduled task (crash
-    protection) or, without the task, right here; then open the panel."""
+    protection) or, without the task, right here; then open the panel. Installed (no task) this process stays as the
+    tray app's guard (guard())."""
     settings = load_settings()
     set_language(settings)            # the panel window is looked for by its title, in this language
     port = port or int(settings.control.get("port", 8090))
     if port_busy(port):
         open_panel(port)
         return 0
+    if paths.INSTALLED:
+        return guard(open_now=True)
     if start_task():
         for _i in range(150):
             if port_busy(port):
@@ -284,3 +287,30 @@ def launch(port: int | None = None) -> int:
                 return 0
             time.sleep(0.1)
     return run(port, open_now=True)
+
+
+def background(port: int | None = None) -> int:
+    """`karaoke start`: karaoke in the background, no window — what the installed program runs at sign-in (the Store
+    package's startup task). Already running → nothing to do."""
+    port = port or int(load_settings().control.get("port", 8090))
+    return 0 if port_busy(port) else guard()
+
+
+def guard(open_now: bool = False) -> int:
+    """Installed, what serve_hidden.ps1 does for a source install: keep the tray app running — start it as a child and
+    again 5 s after it crashes. «Выход» in its menu (exit code 0) or «already running» ends this too."""
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    log = load_settings().work_dir / "serve.log"
+    while True:
+        rc = subprocess.call([sys.executable, "-m", "karaoke", "control", *(["--open"] if open_now else [])],
+                             cwd=str(ROOT), creationflags=flags)
+        if rc == 0:
+            return 0
+        try:
+            with log.open("a", encoding="utf-8") as f:
+                f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] karaoke tray app exited with code {rc}; "
+                        "restarting in 5 s\n")
+        except OSError:
+            pass
+        open_now = False
+        time.sleep(5)

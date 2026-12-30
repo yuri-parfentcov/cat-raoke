@@ -101,6 +101,13 @@ def cmd_open(args: argparse.Namespace) -> int:
     return launch()
 
 
+def cmd_start(args: argparse.Namespace) -> int:
+    """Karaoke in the background, no window (the installed program's startup task at sign-in)."""
+    from .control.tray import background
+
+    return background()
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -140,6 +147,9 @@ def main(argv: list[str] | None = None) -> int:
 
     so = sub.add_parser("open", help="open the control panel, starting the tray app if needed (desktop shortcut)")
     so.set_defaults(func=cmd_open)
+
+    st = sub.add_parser("start", help="start karaoke in the background, no window (installed: at sign-in)")
+    st.set_defaults(func=cmd_start)
 
     se = sub.add_parser("examples", help="download two freely licensed example songs, ready to sing")
     se.set_defaults(func=cmd_examples)

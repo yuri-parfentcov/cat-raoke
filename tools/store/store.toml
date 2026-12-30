@@ -1,0 +1,12 @@
+# The Store package's identity (tools/build_store.py --pack → AppxManifest.xml).
+# Until the name is reserved in Partner Center these are for a local test install only: after the reservation copy
+# Package/Identity/Name, Package/Identity/Publisher and Package/Properties/PublisherDisplayName from
+# Partner Center → the app → Product management → Product identity.
+[identity]
+name = "CatRaOke.Local"
+publisher = "CN=Cat RaOke Local Test"
+publisher_display_name = "Zen Republic Digital Agency"
+
+[listing]
+display_name = "Cat RaOke"
+description = "Home karaoke: karaoke from any song, phones as microphones, party games"

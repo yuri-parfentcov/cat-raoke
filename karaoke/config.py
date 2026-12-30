@@ -1,4 +1,5 @@
-"""Settings: settings.toml overlaid on defaults, paths resolved against the project root."""
+"""Settings: settings.toml overlaid on defaults; relative paths are resolved against the data folder (paths.py: the
+project folder when run from the source, %LOCALAPPDATA%\\Cat RaOke when installed)."""
 from __future__ import annotations
 
 import copy
@@ -10,10 +11,12 @@ from urllib.parse import urlsplit
 
 import tomli_w
 
+from . import paths
 from .i18n import N_
 
-ROOT = Path(__file__).resolve().parent.parent
-SETTINGS_FILE = ROOT / "settings.toml"
+ROOT = paths.ROOT            # the program folder
+DATA_DIR = paths.DATA        # settings, database, work files, models (the same folder when run from the source)
+SETTINGS_FILE = DATA_DIR / "settings.toml"
 
 DEFAULTS: dict[str, Any] = {
     "paths": {
@@ -21,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
         "inbox": "inbox",
         "work": "work",
         "db": "data/karaoke.db",
+        "models": "data/models",   # separation models; installed also the Whisper / alignment caches (paths.setup_env)
         "ultrasinger_dir": "tools/UltraSinger",
         "ultrasinger_python": "tools/UltraSinger/.venv/Scripts/python.exe",
     },
@@ -41,6 +45,11 @@ DEFAULTS: dict[str, Any] = {
     "ui": {"language": "auto"},  # interface language: a pack code (karaoke/i18n/locales) or "auto" — the browser's
     "control": {"port": 8090},  # the tray app's local API http://127.0.0.1:<port>: shortcut → window, server restart
 }
+
+if paths.INSTALLED:   # the program folder is read-only: songs where music lives, the rest in the data folder
+    _LIBRARY = paths.music_dir() / "Cat RaOke"
+    DEFAULTS["paths"].update(songs=str(_LIBRARY / "Songs"), inbox=str(_LIBRARY / "Inbox"), db="karaoke.db",
+                             models="models")
 
 SEPARATION_MODELS = [  # the labels are translated where shown (web/app.py settings_page)
     ("UVR-MDX-NET-Inst_HQ_4.onnx", N_("MDX-Net Inst HQ 4 — быстро на CPU, хороший минус")),
@@ -88,7 +97,7 @@ class Settings:
     # --- paths -------------------------------------------------------------
     def path(self, key: str) -> Path:
         p = Path(self.raw["paths"][key])
-        return p if p.is_absolute() else ROOT / p
+        return p if p.is_absolute() else DATA_DIR / p
 
     @property
     def songs_dir(self) -> Path:
@@ -107,12 +116,17 @@ class Settings:
         return self.path("db")
 
     @property
+    def models_dir(self) -> Path:
+        return self.path("models")
+
+    # installed, UltraSinger comes with the program, whose folder changes with every update: never from the settings
+    @property
     def ultrasinger_dir(self) -> Path:
-        return self.path("ultrasinger_dir")
+        return paths.BUNDLED_ULTRASINGER if paths.INSTALLED else ROOT / self.raw["paths"]["ultrasinger_dir"]
 
     @property
     def ultrasinger_python(self) -> Path:
-        return self.path("ultrasinger_python")
+        return paths.BUNDLED_US_PYTHON if paths.INSTALLED else ROOT / self.raw["paths"]["ultrasinger_python"]
 
     # --- sections ------------------------------------------------------------
     @property
@@ -153,6 +167,7 @@ class Settings:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
     def save(self) -> None:
+        SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
         with SETTINGS_FILE.open("wb") as f:
             tomli_w.dump(self.raw, f)
 
@@ -164,4 +179,5 @@ def load_settings() -> Settings:
             raw = _merge(raw, tomllib.load(f))
     s = Settings(raw)
     s.ensure_dirs()
+    paths.setup_env(s.models_dir)
     return s

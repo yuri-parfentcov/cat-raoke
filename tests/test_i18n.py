@@ -65,6 +65,14 @@ def test_page_language_from_browser_cookie_and_switch(client):
     assert page_lang(client.get("/settings", headers={"Accept-Language": "ru"}).text) == "en"
 
 
+def test_settings_name_the_developer(client):
+    ru = client.get("/settings").text
+    assert "Разработка и маркетинг: <b>Zen Republic Digital Agency</b>" in ru
+    assert 'href="https://zenrepublic.agency"' in ru and 'href="mailto:info@zenrepublic.es"' in ru
+    en = client.get("/settings", headers={"Accept-Language": "en"}).text
+    assert "Development and marketing: <b>Zen Republic Digital Agency</b>" in en and ">About<" in en
+
+
 def test_scripts_get_the_pack(client):
     html = client.get("/settings", headers={"Accept-Language": "en"}).text
     src = re.search(r'<script src="(/i18n/en\.js\?v=\w+)"', html).group(1)

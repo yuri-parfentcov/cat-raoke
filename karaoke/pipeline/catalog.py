@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from .. import paths
 from .common import LogFn, ssl_context
 
 DEEZER = "https://api.deezer.com"
@@ -250,7 +251,7 @@ def youtube_search(query: str, n: int = 8) -> list[dict]:
 
     os.environ["PATH"] = str(__import__("pathlib").Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")
     opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True,
-            "remote_components": ["ejs:github"], "logger": type("L", (), {"debug": lambda *_: None, "info": lambda *_: None,
+            "remote_components": paths.ytdlp_remote_components(), "logger": type("L", (), {"debug": lambda *_: None, "info": lambda *_: None,
                                                                           "warning": lambda *_: None, "error": lambda *_: None})()}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(f"ytsearch{n}:{query}", download=False)

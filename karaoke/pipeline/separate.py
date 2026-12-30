@@ -3,14 +3,28 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..config import ROOT
+from .. import paths
+from ..config import ROOT, load_settings
 from .common import LogFn, PipelineError, run_cmd
 
-MODEL_DIR = ROOT / "data" / "models"
+
+def model_dir() -> Path:
+    """The separation models' folder (Настройки → Модели). The models that come with the program are copied there
+    first: audio-separator keeps its own files next to the models, so the folder has to be writable."""
+    d = load_settings().models_dir
+    d.mkdir(parents=True, exist_ok=True)
+    if paths.BUNDLED_MODELS.is_dir() and paths.BUNDLED_MODELS.resolve() != d.resolve():
+        for f in paths.BUNDLED_MODELS.iterdir():
+            if f.is_file() and not (d / f.name).exists():
+                part = d / (f.name + ".part")
+                shutil.copyfile(f, part)
+                part.replace(d / f.name)
+    return d
 
 
 @dataclass
@@ -90,9 +104,9 @@ def _separate_here(wav: Path, out_dir: Path, model: str, log: LogFn, use_directm
     """The actual separation (in the child process started by separate())."""
     from audio_separator.separator import Separator
 
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    log(f"separation: model={model} (first run downloads the model to {MODEL_DIR})")
-    sep = Separator(log_level=logging.INFO, model_file_dir=str(MODEL_DIR), output_dir=str(out_dir),
+    models = model_dir()
+    log(f"separation: model={model} (first run downloads the model to {models})")
+    sep = Separator(log_level=logging.INFO, model_file_dir=str(models), output_dir=str(out_dir),
                     output_format="WAV", use_directml=use_directml)
     sep.logger.handlers = [_LogHandler(log)]
     sep.logger.propagate = False
@@ -102,7 +116,23 @@ def _separate_here(wav: Path, out_dir: Path, model: str, log: LogFn, use_directm
     log(f"separation outputs: {outputs}")
 
 
-if __name__ == "__main__":  # python -m karaoke.pipeline.separate <wav> <out_dir> <model> <directml 0|1>
+def download(model: str, log: LogFn) -> None:
+    """Download a model ahead of the first song (Настройки → Модели → Скачать заранее), without loading it."""
+    from audio_separator.separator import Separator
+
+    models = model_dir()
+    sep = Separator(log_level=logging.INFO, model_file_dir=str(models), output_dir=str(models))
+    sep.logger.handlers = [_LogHandler(log)]
+    sep.logger.propagate = False
+    with contextlib.redirect_stderr(_TqdmToLog(log, sys.stderr)):
+        sep.download_model_and_data(model)
+
+
+if __name__ == "__main__":
+    # python -m karaoke.pipeline.separate <wav> <out_dir> <model> <directml 0|1>  |  --download <model>
     from .common import print_log
 
-    _separate_here(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], print_log, sys.argv[4] == "1")
+    if sys.argv[1] == "--download":
+        download(sys.argv[2], print_log)
+    else:
+        _separate_here(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], print_log, sys.argv[4] == "1")

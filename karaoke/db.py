@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from datetime import datetime
@@ -130,6 +131,34 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def _fold(s: str, join: bool = False) -> str:
+    """For search: case and ё/е do not matter, punctuation is a space; join=True first glues the parts of
+    a word split by a dash, an apostrophe or a dot («КАР-МЭН» → «кармэн»)."""
+    s = s.casefold().replace("ё", "е")
+    if join:
+        s = re.sub(r"(?<=\w)[-‐'’`.](?=\w)", "", s)
+    return " ".join(re.sub(r"[^\w]+", " ", s).split())
+
+
+def search_songs(rows: list, query: str) -> list:
+    """Songs whose artist + title hold every word of the query, in any order and case: «пугачева надо» finds
+    «Алла Пугачёва — Надо же». SQLite LIKE ignores case only for Latin letters, so the matching is done here.
+    A word also matches with the dash left out («кармэн» → «КАР-МЭН») or romanized («agata» → «Агата Кристи»)."""
+    words = _fold(query).split()
+    if not words:
+        return list(rows)
+    from .pipeline.usdb import translit
+
+    out = []
+    for r in rows:
+        text = f"{r['artist']} {r['title']}"
+        hays = {_fold(text), _fold(text, join=True)}
+        hays |= {translit(h) for h in hays}
+        if all(any(w in h for h in hays) for w in words):
+            out.append(r)
+    return out
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -190,10 +219,8 @@ class Database:
         return self.exec(f"INSERT INTO songs ({cols}) VALUES ({vals})", f)
 
     def songs(self, query: str = "", limit: int = 2000) -> list[sqlite3.Row]:
-        if query:
-            like = f"%{query.strip()}%"
-            return self.q("SELECT * FROM songs WHERE artist LIKE ? OR title LIKE ? ORDER BY artist, title LIMIT ?",
-                          (like, like, limit))
+        if query.strip():
+            return search_songs(self.q("SELECT * FROM songs ORDER BY artist, title"), query)[:limit]
         return self.q("SELECT * FROM songs ORDER BY artist, title LIMIT ?", (limit,))
 
     def songs_with_stats(self, query: str = "") -> list[sqlite3.Row]:
@@ -201,10 +228,7 @@ class Database:
         sql = ("SELECT s.*, COALESCE(p.n, 0) AS plays, COALESCE(p.done, 0) AS plays_done, p.last AS last_played "
                "FROM songs s LEFT JOIN (SELECT song_id, COUNT(*) AS n, SUM(completed) AS done, MAX(started_at) AS last "
                "FROM plays GROUP BY song_id) p ON p.song_id = s.id")
-        if query:
-            like = f"%{query.strip()}%"
-            return self.q(sql + " WHERE s.artist LIKE ? OR s.title LIKE ?", (like, like))
-        return self.q(sql)
+        return search_songs(self.q(sql), query)
 
     def song(self, song_id: int) -> sqlite3.Row | None:
         return self.one("SELECT * FROM songs WHERE id=?", (song_id,))
