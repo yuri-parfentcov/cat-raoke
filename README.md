@@ -26,13 +26,15 @@ one Windows computer: no cloud, no subscription, no graphics card.
 - **Easy fixes.** If the lyrics drift away from the music, move them in the editor — a line at a time or the whole rest
   of the song at once.
 - **A warm-up** before singing: exercises, a tuner and a history of your sessions.
-- **Four party games** for those who don't feel like singing, with the phone as the controller:
+- **Five party games** for those who don't feel like singing, with the phone as the controller:
   - **Voice Race**: the phone is a steering wheel, and a car moves only while its driver holds the note on the screen.
   - **Hunt**: the phone is a gun, flying fish leap across the TV; a reload is the phone's camera turned to the screen.
   - **Planets**: everyone has a cannon on a planet of their own, the shells fly in arcs pulled by the planets and
     asteroids; you aim by turning the phone like a steering wheel.
   - **Turkey Trot**, played by voice alone: "bo-bo-bo" drives a flock of turkeys down the lane, a higher note jumps
     the hay, long "oo-ooh" strokes swim the pond, a long "oo-oo-oo" calls the strays.
+  - **Air Hockey**: the phone is a paddle guarding your goal. Tilt it to move, the round button catches the puck and
+    aims the shot, and a raspberry blown into the phone speeds up your puck.
 - The interface is in English and Russian.
 
 ## Contents
@@ -48,7 +50,8 @@ one Windows computer: no cloud, no subscription, no graphics card.
   [playlists](#playlists-and-favorite-artists) · [warm-up](#warm-up)
 - [Guests and the PIN](#guests-and-the-pin)
 - [Phone as a microphone](#phone-as-a-microphone) · [the audience and reactions](#the-audience-and-reactions)
-- [Games](#games): [Voice Race](#voice-race) · [Hunt](#hunt) · [Planets](#planets) · [Turkey Trot](#turkey-trot)
+- [Games](#games): [Voice Race](#voice-race) · [Hunt](#hunt) · [Planets](#planets) · [Turkey Trot](#turkey-trot) ·
+  [Air Hockey](#air-hockey)
 - [Interface language](#interface-language)
 - [Under the hood](#under-the-hood)
 - [Authors](#authors)
@@ -414,6 +417,9 @@ code in the player (📱) or on a game's page.
 | 3.5 | Turkey Trot: the phone shows which sound the flock needs |
 | 3.6 | the hunt and Turkey Trot fill the whole phone screen, without Android's status bar and buttons |
 | 3.7 | Turkey Trot: tuning your voice and the 🎚️ button; the lighter no longer turns on the flashlight |
+| 3.8 | the air hockey's paddle |
+| 3.9 | the air hockey: the phone's map of the table shows how wide the goals are |
+| 3.10 | a game's screen opens once, never a second copy; the phone buzzes only for its own game |
 
 </details>
 
@@ -471,6 +477,7 @@ with a tap (app 3.4). No game asks you to swing the phone: it stays in your hand
 | [Hunt](#hunt) | a gun | point and tap to shoot, turn the camera to the TV to reload | 2.0+ |
 | [Planets](#planets) | a cannon's remote | drive with the stick, turn the phone to aim, wind the knob to set the range | 3.0+ |
 | [Turkey Trot](#turkey-trot) | a microphone | "bo-bo-bo", a higher note and long "oo" drive a flock of turkeys | any; 3.5+ shows hints |
+| [Air Hockey](#air-hockey) | a paddle | tilt it to slide along your goal, the round button catches the puck and aims, "prrr" speeds it up | 3.8+ |
 
 Every game starts with **Start** or Enter (all but the hunt, from a phone too); **Stop** (Esc) and **Restart** (R) are
 next to it, and so are the game's settings. The game screens fill the whole phone, without Android's status bar and
@@ -622,6 +629,38 @@ turkeys; the winner is the one whose **whole** flock crosses the finish first: t
   **Accuracy** sets how exactly the notes must be hit. Start with **Start**, Enter or from a phone; **Stop** (Esc),
   **Restart** (R), **New track** (N).
 
+### Air Hockey
+
+![Air hockey: four goals on the sides of the table, a paddle in front of each; Anna has caught the puck, dots show the curve her shot will take, and the bar under her name is her raspberry boost](docs/img/game-hockey.en.jpg)
+
+A game for up to 4 players on the **Air hockey** page (on the TV). Everyone guards a goal on their own side of the
+table: the first player gets the left side, then come right, bottom and top; an empty side is a wall. The phone is the
+paddle (app 3.8+). A phone alone plays against the computer.
+
+- **Move**: hold the phone sideways like a steering wheel; tilting it moves the paddle along your goal. With the
+  phone's right edge down, the top and bottom paddles go right and the left and right ones go down. **⇅ Reverse** on
+  the phone turns that around, and **⟲ Level** makes the way you hold the phone now the middle.
+- **Hit**: the paddle's slanted edges send the puck sideways, and the paddle's movement as it hits adds speed and spin.
+- **Catch**: the round button on the phone is the puck. Press it as the puck touches the paddle or is just about to,
+  and the paddle holds it while your finger stays on the button (2.5 s at most). Too early or too late is a miss, and
+  the button rests for a moment.
+- **Shoot**: where your finger is on the button is where the shot strikes the puck, as in billiards: left or right of
+  the middle and it curves that way, higher hits harder, lower softer. While you hold it, the TV shows its path in
+  dots; lift your finger to shoot.
+- **💨 Boost**: blow a raspberry into the phone, a "prrr" with your lips. The louder and longer, the faster your puck
+  flies, but only the puck you hit last. Each puff also nudges it slightly off course, and a puck stuck going back and
+  forth between walls gets pushed toward a rival's goal. The bar under each name on the TV shows the boost. Other
+  players' raspberries don't count for you: each phone hears everyone, but its own player loudest. If your raspberry
+  isn't recognized, set **Boost** to "any sound", or turn it off.
+- **Goals and lives**: let a goal in and you lose a life, and the puck is served to you. Out of lives, you are out and
+  your goal closes. The last one left wins; the results show how many each scored, let in and saved.
+- **The phone shows** your side, lives and goals and a small map of the table, gives hints (when to press, how to
+  aim, when your puck can be boosted) and buzzes on hits, catches and goals; the vibration can be turned off.
+- **Settings** on the page: **Lives** (3, 5 or 7), **Speed**, **Goals** (narrow to very wide), **Sensitivity** (how
+  far to tilt the phone to reach the edge: 20°, 30° or 45°), **Boost** (raspberry, any sound, off) and **Bot** (off,
+  weak, medium, strong). Before the start everyone can warm up: goals don't count yet. Start with **Start**, Enter or
+  from a phone; **Stop** (Esc), **Restart** (R).
+
 ## Interface language
 
 English and Russian are available; translations live in `karaoke/i18n/locales/<code>/`.
@@ -718,7 +757,8 @@ karaoke/
   pipeline/          processing: prepare (orchestration), fetch (yt-dlp, files), usdb, separate, transcribe
                      (UltraSinger), assemble, realign (re-time from text), worker (the queue and the inbox folder)
   web/               the site: FastAPI + Jinja2 + htmx; presence.py — who is connected; pin.py — the PIN;
-                     race.py, hunt.py, planets.py, turkeys.py — the games' pages (the games run in static/*.js)
+                     race.py, hunt.py, planets.py, turkeys.py, hockey.py — the games' pages (the games run in
+                     static/*.js)
   live/              phone microphones: voice pitch, sync by the music, /ws/phone, /ws/stage; the race relay;
                      the hunt's guns (hunt.py: the crates' stickers in a camera frame → the aim)
   control/           the tray app (Qt) and its API on 127.0.0.1:8090
