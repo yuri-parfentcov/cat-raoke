@@ -225,6 +225,7 @@ class FanActivity : Activity(), SensorEventListener {
         Live.huntId != null -> "hunt" to R.string.fan_play_hunt
         Live.planetsId != null -> "planets" to R.string.fan_play_planets
         Live.turkeysId != null -> "turkeys" to R.string.fan_play_turkeys
+        Live.hockeyId != null -> "hockey" to R.string.fan_play_hockey
         else -> null
     }
 

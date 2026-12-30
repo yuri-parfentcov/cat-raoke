@@ -172,6 +172,10 @@ from . import turkeys as _turkeys  # noqa: E402  (the turkey race: the voice dri
 
 app.include_router(_turkeys.router)
 
+from . import hockey as _hockey  # noqa: E402  (the air hockey: phones are paddles, a raspberry speeds the puck up)
+
+app.include_router(_hockey.router)
+
 from . import scores as _scores  # noqa: E402  (singing through a phone: scores per singer)
 
 app.include_router(_scores.router)

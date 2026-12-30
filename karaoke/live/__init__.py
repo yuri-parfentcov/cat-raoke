@@ -48,7 +48,7 @@ Phone — ``/ws/phone``
     Then only "react", "shake", "cheer", "light", "vote" and "name"; no pings, no status, no games' state.
     Which games are open on the screen (app 3.4+), on joining and whenever a game page opens or closes:
       server → phone: {"type": "games", "race": id | null, "hunt": id | null, "planets": id | null,
-                       "turkeys": id | null}
+                       "turkeys": id | null, "hockey": id | null}
     A game needs a player's place (one of the 4 slots): the app takes one by reconnecting as a microphone, and goes
     back to the audience when the game closes.
 
@@ -62,7 +62,8 @@ Stage (the browser player) — ``/ws/stage``
                                                 "tone" (the app plays the race's note itself: 1.9+),
                                                 "gun" (the app is the hunt's gun: 2.0+), "cal" (the server can
                                                 aim that gun: it has seen the crates since the last reset),
-                                                "planets" (the app has the planets game's cannon: 3.0+)}],
+                                                "planets" (the app has the planets game's cannon: 3.0+),
+                                                "hockey" (the app has the air hockey's paddle: 3.8+)}],
                    "fans": the number of spectators}
                     ("synced": the phone hears the music and the lock holds right now)
                   {"type": "pitch", "slot": n, "song": id, "synced": bool,
@@ -87,12 +88,15 @@ Stage (the browser player) — ``/ws/stage``
                   {"type": "vote", "phase": "closed", "id", "n", "avg", "dist"}  — only to the page that opened it
 
   The warm-up page (/warmup) is a stage that never reports playback; it asks for a phone's voice instead:
-  stage → server: {"type": "listen", "slot": n | null (all), "for": "race" | "turkeys" (a game: the phones are not
-                   told "warmup")}   ·   {"type": "listen", "off": true}
+  stage → server: {"type": "listen", "slot": n | null (all), "for": "race" | "turkeys" | "hockey" (a game: the phones
+                   are not told "warmup")}   ·   {"type": "listen", "off": true}
   server → stage: {"type": "voice", "slot": n, "now": <server clock at sending, s>,
                    "f": [[server time the sound was captured, MIDI or null, level dBFS], ...]}
                     (with or without a song; MIDI is the plain pitch above silence, unsmoothed: no music to tell
                      the voice from. The page places a frame at its own now − (now − time).)
+                    While an air hockey page listens, each frame has two numbers more: [time, MIDI, dBFS, low, rough] —
+                    the share of the sound below 400 Hz and how deep its loudness flaps 15–60 times a second
+                    (pitch.timbre_of: what tells a raspberry blown into the phone from speech)
 
   The race page (/race, static/race.js) runs a game: the phones are steering wheels and the voice is the gas. It
   listens to every phone ({"type": "listen", "slot": null, "for": "race"}: the phones are not told "warmup") and
@@ -192,6 +196,37 @@ Stage (the browser player) — ``/ws/stage``
                   needs only the microphone.
   phone → server: {"type": "turkeys", "cmd": "start" | "tune" (the 🎚️ button, 3.7: learn my voice afresh)}
   server → turkeys page: {"type": "turkeys_cmd", "slot", "cmd": "start" | "tune"}
+
+  The air hockey page (/hockey, static/hockey.js) runs a fifth game: up to four paddles guard goals on the sides of
+  a rectangle. A phone (app 3.8+) moves its paddle along its side by tilting (like a steering wheel); its round
+  button catches the puck when pressed as it touches or nearly touches the paddle, holds it while pressed, and the
+  finger's place on the button is the point of the puck the shot goes into (its spin: it curves; above or below the
+  middle: harder or softer); let go, the shot. A raspberry blown into the phone speeds up the puck its player sent.
+  It listens to every phone ({"type": "listen", "slot": null, "for": "hockey"}) and works the voice out itself.
+  stage → server: {"type": "hockey", "id": "<page session>", "phase": "lobby" | "count" | "run" | "goal" | "done",
+                   "lives": each player's lives at the start, "tilt": the tilt that takes a paddle to an end of
+                   its side (degrees, the screen's setting), "goal": a goal's width (field heights, the screen's
+                   setting), "a": the arena's width per its height,
+                   "bot": true when the computer plays the next side (a phone alone; not in "players"),
+                   "players": {"<slot>": {"side": "left" | "right" | "bottom" | "top", "lives": left, "goals": scored,
+                                          "lost": let in, "place", "alive",
+                                          "hold": s the puck may still be held (it is held now) | null,
+                                          "own": the puck is this player's (it hit it last: its voice speeds it up),
+                                          "puff": 0..1 the boost its voice gives now,
+                                          "hits": the paddle's touches so far (the phone buzzes on each)}}}
+                  (on every change and a few times a second) · {"type": "hockey", "phase": "off"}
+  server → phone: {"type": "hockey", "id", "phase", "lives", "tilt", "goal", "a", "bot", "n": players (the bot too),
+                   "me": that phone's line | null}
+                  · {"type": "hockey", "phase": "off"}   (also right after "welcome" when the page is open)
+  phone → server: {"type": "paddle", "tilt": the roll, its right edge down, degrees from level (the phone's
+                   "reverse" turns the sign)}
+                    (on change up to ~30 a second, and every 0.2 s)
+                  {"type": "grip", "on": bool (the button held / let go), "at": [x, y] — where the finger is on the
+                   button: −1..1 from its middle, x right, y up (the point of the puck the hit goes into)}
+                    (on press, on release, and while held as the finger moves, up to ~30 a second)
+                  {"type": "hockey", "cmd": "start"}
+  server → hockey page: {"type": "paddle", "slot", "tilt"}   ·   {"type": "grip", "slot", "on", "at"}
+                   ·   {"type": "hockey_cmd", "slot", "cmd": "start"}
 
 The page with the Android app is /app (the player shows it as a QR code: /api/live/join).
 """

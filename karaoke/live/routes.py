@@ -115,6 +115,8 @@ async def ws_phone(ws: WebSocket) -> None:
                 hub.phone_planets(s.slot, msg)
             elif kind == "turkeys":                              # the turkey race: the start button
                 hub.phone_turkeys(s.slot, msg)
+            elif kind in ("paddle", "grip", "hockey"):          # the air hockey: the paddle, the catch, start
+                hub.phone_hockey(s.slot, msg)
             elif kind == "react":                                # a heart, applause … on the player's screen
                 hub.react("phone:" + s.cid, str(msg.get("kind")), s.name, s.color)
             elif kind in ("shake", "cheer", "light"):            # a shaker, applause by shaking, a lighter
@@ -209,6 +211,11 @@ async def ws_stage(ws: WebSocket) -> None:
                         hub.turkeys_end(outbox)
                     else:
                         hub.turkeys_update(outbox, msg)
+                elif msg.get("type") == "hockey":               # the air hockey page's state → the phones
+                    if msg.get("phase") == "off":
+                        hub.hockey_end(outbox)
+                    else:
+                        hub.hockey_update(outbox, msg)
                 elif msg.get("type") == "vote":                 # the player page: the room rates the song that ended
                     if msg.get("cmd") == "open" and msg.get("song") is not None:
                         hub.vote_open(outbox, msg)

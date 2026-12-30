@@ -64,26 +64,60 @@ def yin(frames: np.ndarray, rate: int = RATE) -> tuple[np.ndarray, np.ndarray]:
     return f0, ap
 
 
+LOW_BAND = (70.0, 400.0)      # the low share: this band's energy …
+ALL_BAND = (70.0, 4000.0)     # … in this one
+FLUTTER = (15.0, 60.0)        # the roughness: the loudness flapping this many times a second (lips, a raspberry);
+                              # under a voice's pitch (≥ 70 Hz), above the syllables (≤ 8 Hz)
+
+
+def timbre_of(frames: np.ndarray, rate: int = RATE) -> tuple[np.ndarray, np.ndarray]:
+    """frames (B, WIN), zero mean → (low, rough) per frame. low: the share of the sound's energy below 400 Hz (a
+    raspberry or a wind gust in the microphone: most of it; a voice's vowels: about half; a hiss: none). rough: how
+    deep the loudness flaps 15–60 times a second over the 64 ms (lips flapping: 1.5–3.5; speech, a held note: under 1).
+    Checked on the narrations of the demo video (speech through a phone-like low cut) against made-up raspberries:
+    loud + low ≥ 0.35 + (no pitch or rough ≥ 1.2) holds at most 0.2 s in speech, 0.8 s and more in a raspberry."""
+    win = np.hanning(W)
+    sp = np.abs(np.fft.rfft(frames[:, :W] * win, axis=1)) ** 2
+    f = np.fft.rfftfreq(W, 1.0 / rate)
+    band = sp[:, (f >= ALL_BAND[0]) & (f <= ALL_BAND[1])].sum(axis=1)
+    low = sp[:, (f >= LOW_BAND[0]) & (f <= LOW_BAND[1])].sum(axis=1) / np.maximum(band, 1e-12)
+    step = rate // 1000                                                      # a 1 kHz envelope of the 64 ms
+    n = frames.shape[1] // step
+    env = np.abs(frames[:, :n * step]).reshape(len(frames), n, step).mean(axis=2)
+    env = (env[:, :-3] + env[:, 1:-2] + env[:, 2:-1] + env[:, 3:]) / 4       # 4 ms smoothing: no voice pitch left
+    m = env.mean(axis=1)
+    es = np.abs(np.fft.rfft((env - m[:, None]) * np.hanning(env.shape[1]), axis=1))
+    fe = np.fft.rfftfreq(env.shape[1], 1.0 / 1000)
+    sel = (fe >= FLUTTER[0]) & (fe <= FLUTTER[1])
+    rough = np.sqrt((es[:, sel] ** 2).sum(axis=1)) / np.maximum(m * env.shape[1] / 4, 1e-9)
+    return low, rough
+
+
 class PitchTracker:
     """Feed contiguous 16 kHz audio; get one frame per 10 ms: (sample index of the frame centre, MIDI of whatever is
-    pitched there or None, level dBFS). Whether it is the singer is `Voice`'s call."""
+    pitched there or None, level dBFS). Whether it is the singer is `Voice`'s call.
+
+    feed(…, timbre=True) also sets `timbre`: for each of those frames (low, rough) — what the air hockey's boost
+    listens for (a raspberry blown into the phone), see `timbre_of`."""
 
     def __init__(self, rate: int = RATE) -> None:
         self.rate = rate
         self.buf = np.zeros(0, np.float32)
         self.start = 0                    # stream index of buf[0]
         self.next = 0                     # stream index of the next frame's first sample
+        self.timbre: list[tuple[float, float]] = []
 
     def reset(self, at: int) -> None:
         self.buf = np.zeros(0, np.float32)
         self.start = self.next = at
 
-    def feed(self, x: np.ndarray, at: int) -> list[tuple[int, float | None, float]]:
+    def feed(self, x: np.ndarray, at: int, timbre: bool = False) -> list[tuple[int, float | None, float]]:
         """x starts at stream index `at`. A gap (lost or skipped audio) restarts the frame grid there."""
         if at != self.start + len(self.buf):
             self.reset(at)
         self.buf = np.concatenate((self.buf, np.asarray(x, np.float32)))
         k = np.arange(self.next, self.start + len(self.buf) - WIN + 1, HOP)
+        self.timbre = []
         if not len(k):
             return []
         idx = (k - self.start)[:, None] + np.arange(WIN)[None, :]
@@ -91,6 +125,9 @@ class PitchTracker:
         frames -= frames.mean(axis=1, keepdims=True)
         rms = np.sqrt(np.mean(frames[:, :W] ** 2, axis=1))
         db = 20 * np.log10(rms + 1e-9)
+        if timbre:
+            lo, rough = timbre_of(frames, self.rate)
+            self.timbre = [(float(a), float(b)) for a, b in zip(lo, rough)]
         f0, ap = yin(frames, self.rate)
         out = [(int(k[i]) + W // 2, float(hz_to_midi(f0[i])) if np.isfinite(f0[i]) else None, float(db[i]))
                for i in range(len(k))]

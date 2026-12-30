@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="{{ lang() }}" data-stage>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ _("Аэрохоккей") }}</title>
+{% include "brand_head.html" %}
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+<script src="{{ i18n_js() }}"></script>
+<script src="{{ asset('theme.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('hockey.css') }}">
+</head>
+<body class="hockey">
+<div class="hk-bar">
+  <a class="btn small" href="/" title="{{ _('Назад') }}">←</a>
+  <span class="hk-title">🏒 {{ _("Аэрохоккей") }}</span>
+  <span class="hk-sp"></span>
+  <label title="{{ _('Сколько голов можно пропустить: пропустил последний — выбыл, его ворота закрываются') }}">{{ _("Жизней") }}
+    <select id="hkLives">
+      <option value="3">3</option>
+      <option value="5">5</option>
+      <option value="7">7</option>
+    </select></label>
+  <label title="{{ _('Как быстро летает шайба') }}">{{ _("Скорость") }}
+    <select id="hkSpeed">
+      <option value="slow">{{ _("медленно") }}</option>
+      <option value="normal">{{ _("обычно") }}</option>
+      <option value="fast">{{ _("быстро") }}</option>
+    </select></label>
+  <label title="{{ _('Ширина ворот: шире — голы чаще') }}">{{ _("Ворота") }}
+    <select id="hkGoal">
+      <option value="narrow">{{ _("узкие") }}</option>
+      <option value="normal">{{ _("обычные") }}</option>
+      <option value="wide">{{ _("широкие") }}</option>
+      <option value="huge">{{ _("очень широкие") }}</option>
+    </select></label>
+  <label title="{{ _('Чувствительность клюшки: на сколько наклонить телефон, чтобы она доехала до края — высокая 20°, средняя 30°, низкая 45°. Выше — быстрее, ниже — точнее') }}">{{ _("Чувствительность") }}
+    <select id="hkTilt">
+      <option value="20">{{ _("высокая") }}</option>
+      <option value="30">{{ _("средняя") }}</option>
+      <option value="45">{{ _("низкая") }}</option>
+    </select></label>
+  <label title="{{ _('Что разгоняет шайбу: пукающий звук в микрофон телефона, любой громкий звук — или ничего') }}">{{ _("Ускорение") }}
+    <select id="hkBoost">
+      <option value="puff">{{ _("пук") }}</option>
+      <option value="any">{{ _("любой звук") }}</option>
+      <option value="off">{{ _("выкл") }}</option>
+    </select></label>
+  <label title="{{ _('Если подключился только один телефон, против него играет компьютер: насколько хорошо (выкл — тренировка в одиночку)') }}">{{ _("Бот") }}
+    <select id="hkBot">
+      <option value="off">{{ _("выкл") }}</option>
+      <option value="weak">{{ _("слабый") }}</option>
+      <option value="normal">{{ _("средний") }}</option>
+      <option value="strong">{{ _("сильный") }}</option>
+    </select></label>
+  <button class="btn small" id="hkSound" type="button" title="{{ _('Звук: удары, голы') }}">🔊</button>
+  <button class="btn small" id="hkFull" type="button" title="{{ _('Во весь экран') }}">⛶</button>
+  <button class="btn small" id="hkRestart" type="button" title="{{ _('Начать игру сначала (клавиша R)') }}" hidden>↻ {{ _("Заново") }}</button>
+  <button class="btn primary" id="hkStart" type="button" title="{{ _('Клавиша Enter') }}">▶ {{ _("Старт") }}</button>
+</div>
+
+<div class="hk-field" id="hkField">
+  <canvas id="hkCanvas"></canvas>
+
+  <div class="hk-over" id="hkLobby">
+    <div class="hk-card">
+      <h2>🏒 {{ _("Аэрохоккей") }}</h2>
+      <ol>
+        <li>{{ _("Подключите телефоны: приложение Cat RaOke (версия 3.8 или новее) → «Подключиться». Когда открыта эта страница, приложение само покажет клюшку. Играют до четырёх человек — у каждого свои ворота на своей стороне поля. Один телефон играет против бота.") }}</li>
+        <li>{{ _("Держите телефон боком, как руль: наклон вправо и влево двигает клюшку вдоль ворот. Клюшки сверху и снизу едут вправо, если правый край телефона опустить; клюшки слева и справа — вниз. Не нравится — на телефоне есть кнопка «Наоборот».") }}</li>
+        <li>{{ _("Отбивайте шайбу клюшкой: скошенные края отправляют её вбок, а движение клюшки в момент удара добавляет скорость и кручение.") }}</li>
+        <li>{{ _("Круглая кнопка на телефоне — это шайба. Нажмите её, когда шайба коснулась клюшки или вот-вот коснётся, — клюшка её поймает и будет держать, пока палец на кнопке (не дольше нескольких секунд). Нажали рано или поздно — промах, и кнопка ненадолго не работает.") }}</li>
+        <li>{{ _("Куда на кнопке стоит палец — в ту точку шайбы придётся удар, как в бильярде: левее или правее середины — шайба полетит по дуге в ту сторону, выше — удар сильнее, ниже — слабее. Отпустите палец — удар. Пока держите, на экране видно, куда она полетит.") }}</li>
+        <li>{{ _("💨 Ускорение: издайте в микрофон телефона пукающий звук — «пррр» губами. Чем громче и дольше, тем сильнее разгоняется шайба, но только та, которую последним отбили вы. Каждый пук ещё и слегка сбивает её с курса, а застрявшую между стенками выталкивает к чужим воротам.") }}</li>
+        <li>{{ _("Пропустил гол — минус жизнь, и шайба достаётся ему. Жизни кончились — игрок выбывает, его ворота закрываются. Побеждает последний оставшийся.") }}</li>
+      </ol>
+      <div class="hk-join">
+        <img id="hkQr" alt="">
+        <div>
+          <b>{{ _("Нет приложения или оно старое?") }}</b> {{ _("Наведите камеру телефона на код или откройте:") }}<br>
+          <span class="hk-url" id="hkUrl"></span>
+        </div>
+      </div>
+      <div class="hk-who" id="hkWho"></div>
+      <div class="hk-hint">{{ _("Пока ждёте — поиграйте для разминки: голы пока не считаются. Старт — кнопкой «Старт», клавишей Enter или с телефона.") }}</div>
+    </div>
+  </div>
+
+  <div class="hk-over hk-count" id="hkCount" hidden></div>
+  <div class="hk-over" id="hkResults" hidden></div>
+  <div class="hk-over hk-taken" id="hkTaken" hidden>
+    <div class="hk-card">
+      <h2>🏒 {{ _("Игра идёт на другом экране") }}</h2>
+      <p>{{ _("Аэрохоккей открыли на другом экране — телефоны теперь играют там. Здесь игра остановлена.") }}</p>
+      <button class="btn primary" id="hkTake" type="button">{{ _("Играть здесь") }}</button>
+    </div>
+  </div>
+  <div class="hk-banner" id="hkBanner" hidden></div>
+  <div class="hk-players" id="hkPlayers"></div>
+</div>
+<script src="{{ asset('hockey.js') }}"></script>
+</body>
+</html>

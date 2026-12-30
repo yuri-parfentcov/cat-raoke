@@ -306,6 +306,27 @@ class MicService : Service() {
         ws?.send(JSONObject().put("type", "turkeys").put("cmd", "tune").toString())
     }
 
+    /** The air hockey: the paddle's tilt (degrees from the level hold: the right edge down; already turned if reversed). */
+    fun hockeyPaddle(tilt: Float) {
+        if (!Live.connected) return
+        ws?.send(JSONObject().put("type", "paddle").put("tilt", Math.round(tilt * 10.0) / 10.0).toString())
+    }
+
+    /**
+     * The air hockey: the round button — held or let go, and where the finger is on it: x right, y up, -1…1 from the
+     * middle (the point of the puck the strike goes into: off to a side it curves, above harder, below softer).
+     */
+    fun hockeyGrip(on: Boolean, x: Float, y: Float) {
+        if (!Live.connected) return
+        ws?.send(JSONObject().put("type", "grip").put("on", on).put("at", pair(floatArrayOf(x, y), 100.0)).toString())
+    }
+
+    /** The air hockey: the "Start" button. */
+    fun hockeyStart() {
+        if (!Live.connected) return
+        ws?.send(JSONObject().put("type", "hockey").put("cmd", "start").toString())
+    }
+
     /** The planets: the "Start" button. */
     fun planetsStart() {
         if (!Live.connected) return
@@ -608,6 +629,7 @@ class MicService : Service() {
                 Live.huntId = gameId(m, "hunt")
                 Live.planetsId = gameId(m, "planets")
                 Live.turkeysId = gameId(m, "turkeys")
+                Live.hockeyId = gameId(m, "hockey")
                 Live.changed()
             }
             "status" -> {
@@ -633,6 +655,10 @@ class MicService : Service() {
                 turkeys(m)
                 Live.changed()
             }
+            "hockey" -> {
+                hockey(m)
+                Live.changed()
+            }
             "vote" -> {
                 voteMsg(m)
                 Live.changed()
@@ -652,6 +678,43 @@ class MicService : Service() {
     }
 
     private fun gameId(m: JSONObject, key: String): String? = if (m.isNull(key)) null else m.optString(key, key)
+
+    /** The air hockey page's state (protocol: karaoke/live/__init__.py). */
+    private fun hockey(m: JSONObject) {
+        val phase = m.optString("phase", "off")
+        if (phase == "off") {
+            Live.hockeyId = null
+            Live.hockeyPhase = "off"
+            Live.hockeyIn = false
+            return
+        }
+        Live.hockeyId = m.optString("id", "hockey")
+        Live.hockeyPhase = phase
+        Live.hockeyA = m.optDouble("a", 1.778).toFloat()
+        Live.hockeyStartLives = m.optInt("lives", 5)
+        Live.hockeyTilt = m.optDouble("tilt", 30.0).toFloat().coerceAtLeast(5f)
+        Live.hockeyGoal = m.optDouble("goal", 0.3).toFloat().coerceIn(0.1f, 0.8f)
+        Live.hockeyN = m.optInt("n", 0)
+        val me = m.optJSONObject("me")
+        Live.hockeyIn = me != null && !me.isNull("side")
+        if (me != null) {
+            Live.hockeySide = if (me.isNull("side")) null else me.optString("side")
+            Live.hockeyLives = me.optInt("lives", 0)
+            Live.hockeyAlive = me.optBoolean("alive", true)
+            Live.hockeyGoals = me.optInt("goals", 0)
+            Live.hockeyLost = me.optInt("lost", 0)
+            Live.hockeyPlace = me.optInt("place", 0)
+            Live.hockeyHold = if (me.isNull("hold")) -1f else me.optDouble("hold", -1.0).toFloat()
+            Live.hockeyOwn = me.optBoolean("own")
+            Live.hockeyPuff = me.optDouble("puff", 0.0).toFloat()
+            Live.hockeyHits = me.optInt("hits", 0)
+        } else {
+            Live.hockeySide = null
+            Live.hockeyHold = -1f
+            Live.hockeyOwn = false
+            Live.hockeyPuff = 0f
+        }
+    }
 
     /** The turkey race page's state (protocol: karaoke/live/__init__.py). */
     private fun turkeys(m: JSONObject) {

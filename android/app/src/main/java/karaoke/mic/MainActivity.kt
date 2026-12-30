@@ -60,13 +60,14 @@ class MainActivity : Activity() {
     private lateinit var gamesNote: TextView
     private lateinit var vote: VotePrompt     // the room's rating of the song that just ended
     private var resumed = false
+    private var opening = false           // a game screen asked for and not up yet: no second one meanwhile
     private var editing = false           // the name and address opened while connected
     private var wantFan = false           // what the permission dialog was asked for
     private val render: () -> Unit = { show() }
     private val handler = Handler(Looper.getMainLooper())
 
     companion object {
-        const val PLAY = "play"                     // an intent's extra: play this game (race / hunt / planets / turkeys)
+        const val PLAY = "play"                     // an intent's extra: play this game (race / hunt / planets / turkeys / hockey)
         private const val GRACE_MS = 4000L          // a borrowed place is kept this long after the games close
         private val openedFor = HashMap<String, String>()   // game → its page that already opened here (once a page)
         private var borrowed = false                // this spectator took a player's place for a game
@@ -112,6 +113,8 @@ class MainActivity : Activity() {
                  { Live.planetsId }, { Live.planetsPhase }, PlanetsActivity::class.java),
             Game("turkeys", findViewById(R.id.game_turkeys), findViewById(R.id.game_turkeys_state), 0xFFB5652B.toInt(),
                  { Live.turkeysId }, { Live.turkeysPhase }, TurkeysActivity::class.java),
+            Game("hockey", findViewById(R.id.game_hockey), findViewById(R.id.game_hockey_state), 0xFF1C8FB8.toInt(),
+                 { Live.hockeyId }, { Live.hockeyPhase }, HockeyActivity::class.java),
         )
         bindReacts(this)
         vote = VotePrompt(this)
@@ -173,6 +176,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        opening = false
         Live.listen(render)
         show()
     }
@@ -290,7 +294,10 @@ class MainActivity : Activity() {
     /** chosen: picked by a tap — the other open games no longer open by themselves either. */
     private fun open(g: Game, chosen: Boolean = true) {
         for (o in games) if (chosen || o === g) o.id()?.let { openedFor[o.key] = it }
-        startActivity(Intent(this, g.screen))
+        if (opening) return                  // (the karaoke screen's state comes many times before this one pauses)
+        opening = true
+        // a game's screen already open further down comes back to the top, never a second one
+        startActivity(Intent(this, g.screen).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     private fun forgetPlace() {

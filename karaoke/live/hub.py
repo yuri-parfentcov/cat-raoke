@@ -31,8 +31,11 @@ PLANETS_APP = 21     # … that drives and aims the planets game's cannon (3.0: 
 VOTE_APP = 23        # … that rates a song (3.2)
 GAMES_APP = 25       # … whose spectators are told which games are open, to join one (3.4)
 TURKEYS_APP = 26     # … that shows the turkey race's hints: which sound the flock needs now (3.5)
-GAMES = ("race", "hunt", "planets", "turkeys")   # the game pages, in the spectators' "games" message
-LISTEN_KINDS = ("race", "turkeys")   # pages that hear every phone's voice for a game (the phones are not told "warmup")
+HOCKEY_APP = 29      # … that is the air hockey's paddle: tilt, the catch button with the hit point (3.8)
+GAMES = ("race", "hunt", "planets", "turkeys", "hockey")   # the game pages, in the spectators' "games" message
+# pages that hear every phone's voice for a game (the phones are not told "warmup"); the air hockey's frames carry the
+# sound's timbre too (its boost listens for a raspberry)
+LISTEN_KINDS = ("race", "turkeys", "hockey")
 # the phone's own note: its microphone hears it, so those frames are no voice, from a little before the phone says it
 # starts (the stream index it gave is when it asked) to a while after it ends (the speaker's delay, the room)
 TONE_BEFORE = 0.05
@@ -160,6 +163,9 @@ def hunt_for(state: dict, slot: int, cal: bool) -> dict:
 
 PLANETS_PHASES = {"lobby", "count", "run", "break", "done"}
 PLANETS_CMDS = {"start"}
+HOCKEY_PHASES = {"lobby", "count", "run", "goal", "done"}
+HOCKEY_CMDS = {"start"}
+HOCKEY_SIDES = {"left", "right", "bottom", "top"}
 
 
 def _rows(v, spec: list[tuple], most: int) -> list[list]:
@@ -231,6 +237,35 @@ def turkeys_state(msg: dict) -> dict:
                          "time": _num(p.get("time"), 0, 3600, 1)}
     phase = msg.get("phase") if msg.get("phase") in TURKEYS_PHASES else "lobby"
     return {"id": str(msg.get("id") or "")[:40], "phase": phase, "n": len(players), "players": players}
+
+
+def hockey_state(msg: dict) -> dict:
+    """The air hockey page's state, cleaned: phase, the lives each player starts with, the tilt that takes a paddle to
+    the end of its side (degrees), a goal's width (field heights), the arena's width per its height, whether the bot plays a side (a phone alone;
+    it counts in n, the players, so the phones draw its goal)
+    and each player's line — its side, lives left, goals scored and let in, the ball held (seconds it may still be
+    held) or its own (its voice speeds it up), the voice's boost now, touches (the phone buzzes on each)."""
+    players = {}
+    for k, p in (msg.get("players") or {}).items() if isinstance(msg.get("players"), dict) else ():
+        slot = int(k) if str(k).isdigit() else 0
+        if not 1 <= slot <= MAX_PHONES or not isinstance(p, dict):
+            continue
+        players[slot] = {"side": p.get("side") if p.get("side") in HOCKEY_SIDES else None,
+                         "lives": _num(p.get("lives"), 0, 99), "goals": _num(p.get("goals"), 0, 999),
+                         "lost": _num(p.get("lost"), 0, 999), "place": _num(p.get("place"), 0, MAX_PHONES),
+                         "alive": p.get("alive") is not False, "hold": _num(p.get("hold"), 0, 10, 1),
+                         "own": bool(p.get("own")), "puff": _num(p.get("puff"), 0, 1, 2) or 0,
+                         "hits": _num(p.get("hits"), 0, 999_999) or 0}
+    phase = msg.get("phase") if msg.get("phase") in HOCKEY_PHASES else "lobby"
+    return {"id": str(msg.get("id") or "")[:40], "phase": phase, "lives": _num(msg.get("lives"), 1, 99) or 5,
+            "tilt": _num(msg.get("tilt"), 5, 90) or 30, "goal": _num(msg.get("goal"), 0.1, 0.8, 2) or 0.3,
+            "a": _num(msg.get("a"), 0.5, 4, 3) or 1.778,
+            "bot": msg.get("bot") is True, "n": len(players) + (msg.get("bot") is True), "players": players}
+
+
+def hockey_for(state: dict, slot: int) -> dict:
+    out = {k: v for k, v in state.items() if k != "players"}
+    return {"type": "hockey", **out, "me": state["players"].get(slot)}
 
 
 def turkeys_for(state: dict, slot: int) -> dict:
@@ -424,12 +459,13 @@ class PhoneSession:
             self.hist[-n:] = x
         self.hist_end = k + n
 
-        frames = self.pitch.feed(x, k)
+        listened = self.hub.voice_wanted(self.slot)
+        timbre = listened and self.hub.voice_wanted(self.slot, "hockey")
+        frames = self.pitch.feed(x, k, timbre=timbre)
         if frames:
             self.level_db = max(f[2] for f in frames)
-        listened = self.hub.voice_wanted(self.slot)
         engine = t < self.engine_until
-        for kc, raw, db in frames:
+        for i, (kc, raw, db) in enumerate(frames):
             ts = self.clock.server_time(kc)
             if raw is not None and any(a <= kc <= b for a, b in self.tones):
                 raw = None                          # the phone's own note, not the singer
@@ -439,7 +475,11 @@ class PhoneSession:
                 # the warm-up: no music to tell the voice from, so the plain pitch above silence (the page smooths it);
                 # the race's engine running: above the motor's hum too
                 gate = GATE_DB if not engine or self.engine_floor is None else max(GATE_DB, self.engine_floor + ENGINE_MARGIN)
-                self.vpending.append([round(ts, 3), None if raw is None or db <= gate else round(raw, 2), round(db, 1)])
+                row = [round(ts, 3), None if raw is None or db <= gate else round(raw, 2), round(db, 1)]
+                if timbre:                          # the air hockey: [.., low share, roughness] (pitch.timbre_of)
+                    lo, rough = self.pitch.timbre[i]
+                    row += [round(lo, 2), round(rough, 2)]
+                self.vpending.append(row)
             pb = self.hub.playback.at(ts) if ts is not None else None
             if pb is None:
                 midi = self.voice.push(raw, db)
@@ -531,6 +571,7 @@ class PhoneSession:
                 "synced": bool(self.sync.locked), "level": round(self.level_db, 1),
                 "app": self.app, "wheel": self.app >= WHEEL_APP, "tone": self.app >= TONE_APP,
                 "gun": self.app >= GUN_APP, "cal": self.gun is not None, "planets": self.app >= PLANETS_APP,
+                "hockey": self.app >= HOCKEY_APP,
                 "residual_ms": None if self.sync.residual is None else round(self.sync.residual * 1000, 1),
                 "last_q": None if m is None else round(m.q, 1), "measures": self.sync.count,
                 "frames": self.frames,
@@ -552,7 +593,7 @@ class Hub:
         self.active_stage: Outbox | None = None           # the one whose playback counts (several may be open)
         # stages that want the phones' voice frames: (slot or None = all, "warmup" | one of LISTEN_KINDS)
         self.listeners: dict[Outbox, tuple[int | None, str]] = {}
-        self.race_stage: Outbox | None = None             # the race page (the last one that sent its state)
+        self.race_stage: Outbox | None = None             # the race page (one: see _claim)
         self.race_msg: dict | None = None                 # its last state, for phones that join later
         self.hunt_stage: Outbox | None = None             # the hunt page, likewise
         self.hunt_msg: dict | None = None
@@ -560,6 +601,9 @@ class Hub:
         self.planets_msg: dict | None = None
         self.turkeys_stage: Outbox | None = None          # the turkey race page, likewise
         self.turkeys_msg: dict | None = None
+        self.hockey_stage: Outbox | None = None           # the air hockey page, likewise
+        self.hockey_msg: dict | None = None
+        self._game_pages: dict[Outbox, set[str]] = {}     # a stage → the games it has sent a state of (see _claim)
         self.player_stages: dict[Outbox, float] = {}      # player pages (they report playback) → when they last did
         self._allowance: dict[tuple[str, str], tuple[float, float]] = {}   # (sender, kind) → (it may still send, when)
         self.fans: dict[str, FanSession] = {}             # spectators, by phone id
@@ -612,6 +656,7 @@ class Hub:
             hunt = self.hunt_msg
             planets = self.planets_msg
             turkeys = self.turkeys_msg
+            hockey = self.hockey_msg
             vote = self.vote.for_voter("phone:" + cid, s.slot) if self.vote and app >= VOTE_APP else None
         if vote is not None and outbox is not None:      # the room is rating a song: this phone too
             outbox.put(vote)
@@ -623,6 +668,8 @@ class Hub:
             outbox.put(hunt_for(hunt, s.slot, False))
         if turkeys is not None and outbox is not None:   # the turkey race: the hints
             outbox.put(turkeys_for(turkeys, s.slot))
+        if hockey is not None and outbox is not None:    # the air hockey: a paddle
+            outbox.put(hockey_for(hockey, s.slot))
         rep = self.playback.latest()
         if rep is not None:
             self.refs.want(rep.song)                  # decode the song's music now, not at the first measurement
@@ -662,13 +709,40 @@ class Hub:
         for o in to:
             o.put(msg)
 
+    # --- which page runs a game: one ------------------------------------------------------------------------------
+    def _claim(self, game: str, outbox: Outbox, msg: dict) -> tuple[bool, Outbox | None]:
+        """One page runs a game. (Two open on two screens took turns, and every phone with them: the game's id and
+        its state flipping four times a second — a phone buzzing at lives going up and down, its game screen opening
+        again and again.) The page last opened has it: a page's first state of the game (just opened, or back after a
+        lost link) or one with "take": true (its "play here" button) takes the game over, and the page that had it is
+        told so ({"type": "<game>_taken"}, by _taken); any other page's state is dropped. Under the lock.
+        → (this page runs the game, the page that had it till now)."""
+        seen = self._game_pages.setdefault(outbox, set())
+        first = game not in seen
+        seen.add(game)
+        owner = getattr(self, game + "_stage")
+        if owner is None or owner is outbox:
+            return True, None
+        if first or msg.get("take") is True:
+            return True, owner
+        return False, None
+
+    @staticmethod
+    def _taken(game: str, was: Outbox | None) -> None:
+        if was is not None:
+            was.put({"type": game + "_taken"})
+
     # --- the race (static/race.js): the page runs the game; phones steer and see their note ----------------------
     def race_update(self, outbox: Outbox, msg: dict) -> None:
         """The race page's state: kept for phones that join later and passed to every phone with its own line."""
         state = race_state(msg)
         with self.lock:
+            mine, was = self._claim("race", outbox, msg)
+            if not mine:
+                return
             self.race_stage, self.race_msg = outbox, state
             phones = list(self.phones.values())
+        self._taken("race", was)
         for p in phones:
             if p.outbox is not None:
                 p.outbox.put(race_for(state, p.slot))
@@ -704,9 +778,13 @@ class Hub:
         """The hunt page's state: kept (its stickers' places calibrate the guns) and passed to every phone."""
         state = hunt_state(msg)
         with self.lock:
+            mine, was = self._claim("hunt", outbox, msg)
+            if not mine:
+                return
             old = self.hunt_msg["marks"] if self.hunt_msg else None
             self.hunt_stage, self.hunt_msg = outbox, state
             phones = list(self.phones.values())
+        self._taken("hunt", was)
         if old is not None and _moved(old, state["marks"]) and any(p.gun is not None for p in phones):
             for p in phones:                                   # the crates moved (a full screen): all reload
                 p.gun = None
@@ -781,8 +859,12 @@ class Hub:
         """The planets page's state: kept for phones that join later and passed to every phone with its own line."""
         state = planets_state(msg)
         with self.lock:
+            mine, was = self._claim("planets", outbox, msg)
+            if not mine:
+                return
             self.planets_stage, self.planets_msg = outbox, state
             phones = list(self.phones.values())
+        self._taken("planets", was)
         for p in phones:
             if p.outbox is not None:
                 p.outbox.put(planets_for(state, p.slot))
@@ -806,8 +888,12 @@ class Hub:
         (app 3.5+ shows which sound the flock needs)."""
         state = turkeys_state(msg)
         with self.lock:
+            mine, was = self._claim("turkeys", outbox, msg)
+            if not mine:
+                return
             self.turkeys_stage, self.turkeys_msg = outbox, state
             phones = list(self.phones.values())
+        self._taken("turkeys", was)
         for p in phones:
             if p.outbox is not None:
                 p.outbox.put(turkeys_for(state, p.slot))
@@ -831,10 +917,54 @@ class Hub:
         if to is not None and msg.get("cmd") in TURKEYS_CMDS:
             to.put({"type": "turkeys_cmd", "slot": slot, "cmd": msg["cmd"]})
 
+    # --- the air hockey (static/hockey.js): the page runs the game; the phones are paddles, the voice a boost ---------
+    def hockey_update(self, outbox: Outbox, msg: dict) -> None:
+        """The air hockey page's state: kept for phones that join later and passed to every phone with its line."""
+        state = hockey_state(msg)
+        with self.lock:
+            mine, was = self._claim("hockey", outbox, msg)
+            if not mine:
+                return
+            self.hockey_stage, self.hockey_msg = outbox, state
+            phones = list(self.phones.values())
+        self._taken("hockey", was)
+        for p in phones:
+            if p.outbox is not None:
+                p.outbox.put(hockey_for(state, p.slot))
+        self.games_changed()
+
+    def hockey_end(self, outbox: Outbox) -> None:
+        with self.lock:
+            if self.hockey_stage is not outbox:
+                return
+            self.hockey_stage, self.hockey_msg = None, None
+            phones = list(self.phones.values())
+        for p in phones:
+            if p.outbox is not None:
+                p.outbox.put({"type": "hockey", "phase": "off"})
+        self.games_changed()
+
+    def phone_hockey(self, slot: int, msg: dict) -> None:
+        """A phone's paddle → the air hockey page: its tilt ("paddle", many a second), the catch button ("grip": held
+        or let go, and the point of the ball the hit goes into) or the start button ("hockey": cmd)."""
+        with self.lock:
+            to = self.hockey_stage
+        if to is None:
+            return
+        kind = msg.get("type")
+        if kind == "paddle":
+            to.put({"type": "paddle", "slot": slot, "tilt": _num(msg.get("tilt"), -90, 90, 1)})
+        elif kind == "grip":
+            to.put({"type": "grip", "slot": slot, "on": msg.get("on") is True,
+                    "at": _pair(msg.get("at"), -1, 1) or [0.0, 0.0]})
+        elif kind == "hockey" and msg.get("cmd") in HOCKEY_CMDS:
+            to.put({"type": "hockey_cmd", "slot": slot, "cmd": msg["cmd"]})
+
     # --- the spectators hear which games are open: a game takes a player's place, and the app joins as one ----------
     def _games_open(self) -> tuple:
         """The open game pages' ids (None: closed); under the lock."""
-        msgs = {"race": self.race_msg, "hunt": self.hunt_msg, "planets": self.planets_msg, "turkeys": self.turkeys_msg}
+        msgs = {"race": self.race_msg, "hunt": self.hunt_msg, "planets": self.planets_msg, "turkeys": self.turkeys_msg,
+                "hockey": self.hockey_msg}
         return tuple(msgs[name]["id"] or name if msgs[name] else None for name in GAMES)
 
     @staticmethod
@@ -877,9 +1007,11 @@ class Hub:
         self.hunt_end(outbox)
         self.planets_end(outbox)
         self.turkeys_end(outbox)
+        self.hockey_end(outbox)
         self.vote_close(outbox)
         with self.lock:
             self.listeners.pop(outbox, None)
+            self._game_pages.pop(outbox, None)
             self.player_stages.pop(outbox, None)
             if outbox in self.stages:
                 self.stages.remove(outbox)
@@ -1101,7 +1233,8 @@ class Hub:
         with self.lock:
             lst = sorted((p.info() for p in self.phones.values()), key=lambda d: d["slot"])
             fans = len(self.fans)
-        keys = ("slot", "name", "color", "connected", "synced", "level", "wheel", "tone", "gun", "cal", "planets")
+        keys = ("slot", "name", "color", "connected", "synced", "level", "wheel", "tone", "gun", "cal", "planets",
+                "hockey")
         return {"type": "phones", "list": [{k: d[k] for k in keys} for d in lst], "fans": fans}
 
     def phones_changed(self, soft: bool = False) -> None:

@@ -338,6 +338,31 @@
             </LinearLayout>
         </LinearLayout>
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/game_hockey"
+                style="@style/GameTile"
+                android:layout_marginEnd="5dp">
+
+                <TextView style="@style/TileIcon" android:text="🏒" />
+                <TextView style="@style/TileTitle" android:text="@string/game_hockey" />
+                <TextView android:id="@+id/game_hockey_state" style="@style/TileSub" />
+            </LinearLayout>
+
+            <!-- the row's second place: empty, so the tile keeps the others' width -->
+            <View
+                style="@style/GameTile"
+                android:layout_marginStart="5dp"
+                android:background="@android:color/transparent"
+                android:clickable="false"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/games_note"
             android:layout_width="match_parent"

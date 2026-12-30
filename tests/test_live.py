@@ -607,7 +607,7 @@ def test_spectators_hear_which_games_are_open():
         return [m for m in box.got if m["type"] == "games"]
 
     def g(**kw):
-        return {"type": "games", "race": None, "hunt": None, "planets": None, "turkeys": None, **kw}
+        return {"type": "games", "race": None, "hunt": None, "planets": None, "turkeys": None, "hockey": None, **kw}
 
     assert games(new) == [g()]
     hub.race_update(race, {"id": "r1", "phase": "lobby"})
@@ -806,3 +806,155 @@ def test_phones_vote_over_the_socket(client):
             stage.send_text(json.dumps({"type": "vote", "cmd": "close"}))
             assert until(stage, "vote")["phase"] == "closed"
             assert until(fan, "vote") == {"type": "vote", "phase": "closed", "id": v["id"], "n": 1, "avg": 5}
+
+
+# --- the air hockey (static/hockey.js): phones as paddles, a raspberry as the boost --------------------------------
+
+def raspberry(seconds, rng, f0=95.0):
+    """Lips blown loose: a train of soft pops, jittery, with a breathy noise riding on them, through a phone's low cut."""
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    t = 0.0
+    while t < n:
+        period = RATE / (f0 * (1 + 0.18 * rng.standard_normal()))
+        i, w = int(t), max(4, int(period * 0.3))
+        x[i:i + w] += np.hanning(w)[:n - i] * (0.6 + 0.4 * rng.random())
+        t += max(period, 20)
+    x += 0.35 * rng.standard_normal(n) * np.convolve(np.abs(x), np.ones(80) / 80, "same")
+    a = np.exp(-2 * np.pi * 900 / RATE)
+    x = lfilter([1 - a], [1, -a], x)
+    c = np.exp(-2 * np.pi * 120 / RATE)
+    x = lfilter([c, -c], [1, -c], x)
+    return (0.3 * x / np.abs(x).max()).astype(np.float32)
+
+
+def test_timbre_tells_a_raspberry_from_a_voice():
+    """What hockey.js boosts on: a loud frame, mostly low (≥ 0.35 of it under 400 Hz) and not a clear note (no pitch,
+    or its loudness flapping). A raspberry is that most of the time; a sung vowel, a hum, a hiss never."""
+    rng = np.random.default_rng(1)
+    c = np.exp(-2 * np.pi * 120 / RATE)
+
+    def share(x):
+        tr = P.PitchTracker()
+        fr = tr.feed(np.asarray(x, np.float32), 0, timbre=True)
+        assert len(tr.timbre) == len(fr) > 150
+        loud = [(f, lr) for f, lr in zip(fr, tr.timbre) if f[2] > -40]
+        return np.mean([lo >= 0.35 and (f[1] is None or rough >= 1.2) for f, (lo, rough) in loud])
+
+    assert share(raspberry(2.0, rng)) > 0.6 and share(raspberry(2.0, rng, f0=140)) > 0.6
+    assert share(voice(220, 2.0)) < 0.05 and share(voice(110, 2.0, vibrato=0.01)) < 0.05
+    assert share(0.2 * np.sin(2 * np.pi * 100 * np.arange(2 * RATE) / RATE)) < 0.05          # a hum: low, but a note
+    assert share(lfilter([c, -c], [1, -c], 0.1 * rng.standard_normal(2 * RATE))) < 0.05     # a hiss: not low
+    tr = P.PitchTracker()
+    tr.feed(voice(220, 0.5).astype(np.float32), 0, timbre=True)
+    tr.feed(voice(220, 0.5).astype(np.float32), 8000)                 # not asked: none
+    assert tr.timbre == []
+
+
+def test_hockey_state_is_cleaned():
+    st = H.hockey_state({"phase": "x", "id": "h" * 99, "lives": 0, "a": 9, "tilt": 45.4, "goal": 0.456,
+                         "players": {"1": {"side": "left", "lives": 4.4, "goals": 2, "lost": 1, "place": 9, "alive": 0,
+                                           "hold": 1.27, "own": 1, "puff": 0.567, "hits": 12},
+                                     "2": {"side": "middle", "alive": False, "puff": "x"}, "7": {}, "y": {}}})
+    assert st["phase"] == "lobby" and len(st["id"]) == 40 and st["lives"] == 1 and st["a"] == 4 and st["n"] == 2
+    assert st["tilt"] == 45 and H.hockey_state({"tilt": 1000})["tilt"] == 90 and st["bot"] is False
+    assert st["goal"] == 0.46 and H.hockey_state({})["goal"] == 0.3 and H.hockey_state({"goal": 5})["goal"] == 0.8
+    with_bot = H.hockey_state({"bot": True, "players": {"1": {"side": "left"}}})    # a phone alone against the bot
+    assert with_bot["bot"] is True and with_bot["n"] == 2 and list(with_bot["players"]) == [1]
+    assert H.hockey_state({})["lives"] == 5 and H.hockey_state({})["a"] == 1.778 and H.hockey_state({})["tilt"] == 30
+    assert st["players"][1] == {"side": "left", "lives": 4, "goals": 2, "lost": 1, "place": 4, "alive": True,
+                                "hold": 1.3, "own": True, "puff": 0.57, "hits": 12}
+    two = st["players"][2]
+    assert two["side"] is None and two["alive"] is False and two["puff"] == 0 and two["hold"] is None
+    out = H.hockey_for(st, 1)
+    assert out["type"] == "hockey" and out["me"]["side"] == "left" and "players" not in out
+    assert H.hockey_for(st, 3)["me"] is None
+
+
+def test_a_game_runs_on_one_page():
+    """Two screens with the same game open: the page opened last runs it (its first state takes the game over, the
+    other is told and its states dropped: the phones never see the two take turns); "take" takes it back; the page
+    that runs it closing frees the game for the other."""
+    hub = H.Hub(lambda song: None)
+    tv, pc = Box(), Box()
+    for o in (tv, pc):
+        hub.join_stage(o)
+    hub.hockey_update(pc, {"id": "pc", "phase": "lobby"})            # a tab left open on the computer
+    hub.hockey_update(tv, {"id": "tv", "phase": "lobby"})            # the screen opened now: takes over
+    assert hub.hockey_stage is tv and hub.hockey_msg["id"] == "tv"
+    assert {"type": "hockey_taken"} in pc.got and {"type": "hockey_taken"} not in tv.got
+    for _ in range(3):                                                # the old one, before it hears it: dropped
+        hub.hockey_update(pc, {"id": "pc", "phase": "lobby"})
+        hub.hockey_update(tv, {"id": "tv", "phase": "run"})
+    assert hub.hockey_stage is tv and hub.hockey_msg["id"] == "tv" and hub.hockey_msg["phase"] == "run"
+    hub.hockey_end(pc)                                                # its "off": not its game
+    assert hub.hockey_stage is tv
+    tv.got.clear()
+    hub.hockey_update(pc, {"id": "pc", "phase": "lobby", "take": True})   # "play here"
+    assert hub.hockey_stage is pc and {"type": "hockey_taken"} in tv.got
+    hub.leave_stage(pc)                                               # closed: the other may have it
+    assert hub.hockey_stage is None
+    hub.hockey_update(tv, {"id": "tv", "phase": "lobby"})
+    assert hub.hockey_stage is tv
+    hub.join_stage(pc)                                                # opened again
+    hub.race_update(pc, {"id": "r1", "phase": "lobby"})               # each game for itself; the others the same
+    hub.race_update(tv, {"id": "r2", "phase": "lobby"})
+    hub.race_update(pc, {"id": "r1", "phase": "lobby"})
+    assert hub.race_stage is tv and hub.hockey_stage is tv and {"type": "race_taken"} in pc.got
+
+
+def test_hockey_page_and_phones(client):
+    """The air hockey page tells the phones their side and line; their tilts, catch button and start come back to it;
+    it hears every phone's voice with each frame's timbre; closing it releases the phones."""
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "listen", "slot": None, "for": "hockey"}))
+        stage.send_text(json.dumps({"type": "hockey", "id": "hk1", "phase": "lobby", "lives": 5, "a": 1.9,
+                                    "players": {"1": {"side": "left", "lives": 5}}}))
+        with client.websocket_connect("/ws/phone") as ph:
+            assert hello(ph, app=H.HOCKEY_APP)["slot"] == 1
+            st = until(ph, "hockey")                                     # the game already on: told at once
+            assert st["id"] == "hk1" and st["a"] == 1.9 and st["me"]["side"] == "left" and st["me"]["lives"] == 5
+            assert until(stage, "phones")["list"][0]["hockey"] is True
+            assert list(R.HUB.listeners.values()) == [(None, "hockey")]
+            ph.send_text(json.dumps({"type": "paddle", "tilt": 12.345}))
+            assert until(stage, "paddle") == {"type": "paddle", "slot": 1, "tilt": 12.3}
+            ph.send_text(json.dumps({"type": "paddle", "tilt": 500}))
+            assert until(stage, "paddle")["tilt"] == 90
+            ph.send_text(json.dumps({"type": "grip", "on": True, "at": [0.5, -3]}))
+            assert until(stage, "grip") == {"type": "grip", "slot": 1, "on": True, "at": [0.5, -1.0]}
+            ph.send_text(json.dumps({"type": "grip", "on": "yes", "at": "x"}))
+            assert until(stage, "grip") == {"type": "grip", "slot": 1, "on": False, "at": [0.0, 0.0]}
+            ph.send_text(json.dumps({"type": "hockey", "cmd": "cheat"}))
+            ph.send_text(json.dumps({"type": "hockey", "cmd": "start"}))
+            assert until(stage, "hockey_cmd") == {"type": "hockey_cmd", "slot": 1, "cmd": "start"}
+            # the voice: each frame with its low share and roughness
+            ping = until(ph, "ping")
+            ph.send_text(json.dumps({"type": "pong", "s": ping["s"], "k": 0}))
+            x = (32767 * raspberry(1.0, np.random.default_rng(2))).astype("<i2")
+            for k in range(0, RATE, 320):
+                ph.send_bytes(struct.pack("<q", k) + x[k:k + 320].tobytes())
+            frames = []
+            while len(frames) < 50:
+                frames += until(stage, "voice")["f"]
+            assert all(len(f) == 5 and 0 <= f[3] <= 1 and f[4] >= 0 for f in frames)
+            assert np.mean([f[3] >= 0.35 for f in frames if f[2] > -40]) > 0.5
+            stage.send_text(json.dumps({"type": "hockey", "phase": "off"}))
+            assert until(ph, "hockey") == {"type": "hockey", "phase": "off"}
+            ph.send_text(json.dumps({"type": "paddle", "tilt": 3}))     # no page: goes nowhere
+    assert R.HUB.hockey_stage is None and R.HUB.hockey_msg is None and not R.HUB.listeners
+
+
+def test_an_old_app_has_no_paddle_and_a_race_hears_no_timbre(client):
+    with client.websocket_connect("/ws/stage") as stage:
+        until(stage, "phones")
+        stage.send_text(json.dumps({"type": "listen", "slot": None, "for": "race"}))
+        with client.websocket_connect("/ws/phone") as ph:
+            hello(ph, app=H.HOCKEY_APP - 1)
+            assert until(stage, "phones")["list"][0]["hockey"] is False
+            ping = until(ph, "ping")
+            ph.send_text(json.dumps({"type": "pong", "s": ping["s"], "k": 0}))
+            tone = (0.3 * 32767 * np.sin(2 * np.pi * 220.0 * np.arange(RATE // 2) / RATE)).astype("<i2")
+            for k in range(0, RATE // 2, 320):
+                ph.send_bytes(struct.pack("<q", k) + tone[k:k + 320].tobytes())
+            assert all(len(f) == 3 for f in until(stage, "voice")["f"])

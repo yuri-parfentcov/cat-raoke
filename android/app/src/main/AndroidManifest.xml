@@ -78,6 +78,14 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
+        <!-- the air hockey: the phone as a paddle, always sideways (tilted like a wheel; the puck button under the thumb) -->
+        <activity
+            android:name=".HockeyActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
         <!-- the spectator's screen: a shaker, a lighter (a flame on the screen, no flashlight), applause by shaking; held upright -->
         <activity
             android:name=".FanActivity"

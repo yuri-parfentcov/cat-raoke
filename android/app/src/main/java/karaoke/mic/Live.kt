@@ -79,6 +79,27 @@ object Live {
     @Volatile var turkeysTime = -1f              // s to bring them all home, -1 not yet
     @Volatile var turkeysN = 0                   // racers
 
+    // the air hockey (the /hockey page): this phone is a paddle — tilted like a wheel it slides along its side, the round
+    // button catches the puck and strikes it where the finger is, a raspberry into the microphone speeds it up (3.8)
+    @Volatile var hockeyId: String? = null       // the air hockey page on the screen; null — none open
+    @Volatile var hockeyPhase = "off"            // lobby / count / run / goal / done / off
+    @Volatile var hockeyIn = false               // this phone plays (false: joined after the start, or no room)
+    @Volatile var hockeySide: String? = null     // left / right / bottom / top: where its goal is
+    @Volatile var hockeyA = 1.778f               // the arena's width per its height
+    @Volatile var hockeyStartLives = 5           // lives each player starts with
+    @Volatile var hockeyGoal = 0.3f              // a goal's width, field heights (the screen's setting)
+    @Volatile var hockeyTilt = 30f               // the tilt that takes the paddle to an end of its side (the screen's setting)
+    @Volatile var hockeyLives = 5
+    @Volatile var hockeyAlive = true
+    @Volatile var hockeyGoals = 0
+    @Volatile var hockeyLost = 0
+    @Volatile var hockeyPlace = 0
+    @Volatile var hockeyHold = -1f               // the puck on this paddle: seconds it may still be held; -1 not held
+    @Volatile var hockeyOwn = false              // this player sent the puck last: the raspberry speeds it up
+    @Volatile var hockeyPuff = 0f                // 0..1: how hard the screen hears this phone's raspberry now
+    @Volatile var hockeyHits = 0                 // touches so far (the phone buzzes on each)
+    @Volatile var hockeyN = 0                    // players
+
     // the room's rating of the song that just ended: the karaoke screen opens a vote at its end (VotePrompt shows it)
     @Volatile var voteId: String? = null         // the vote open now; null — none
     @Volatile var voteTitle = ""                 // "artist — title"
