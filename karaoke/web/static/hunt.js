@@ -537,6 +537,9 @@
     else if (m.type === 'aim') onAim(m);
     else if (m.type === 'shot') onShot(m);
     else if (m.type === 'gun_cal') onCal(m);
+    else if (m.type === 'hunt_cmd' && m.cmd === 'start') {    // a phone's start button
+      if (phase === 'lobby' || phase === 'done') start();
+    }
   }
   function onPhones(list) {
     var seen = {};

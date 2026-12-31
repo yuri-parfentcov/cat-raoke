@@ -294,6 +294,12 @@ class MicService : Service() {
             .put("power", Math.round(power * 1000.0) / 1000.0).put("what", if (rock) "rock" else "shell").toString())
     }
 
+    /** The hunt: the "Start" button (the page starts when it is in the lobby or the hunt is over). */
+    fun huntStart() {
+        if (!Live.connected) return
+        ws?.send(JSONObject().put("type", "hunt").put("cmd", "start").toString())
+    }
+
     /** The turkey race: the "Start" button. */
     fun turkeysStart() {
         if (!Live.connected) return

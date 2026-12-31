@@ -137,10 +137,11 @@ Stage (the browser player) — ``/ws/stage``
                    "cam": {"w", "h", "fx", "fy", "cx", "cy" (pixels of that frame), "rot": the sensor's
                            SENSOR_ORIENTATION 0/90/180/270}} — a reload: the back camera turned to the TV, held still
                   {"type": "gun_reset"} — the phone's orientation sensor started over: its aim no longer holds
+                  {"type": "hunt", "cmd": "start"} — the start button (app 3.11), in the lobby and after a hunt
   server → phone: {"type": "gun_cal", "ok": bool, "seen": stickers found, "c": [x, y, z] where the TV is (a world
                    direction, when ok)}
   server → hunt page: {"type": "aim" | "shot", "slot", "x", "y"} (0..1 of the field; null: the gun is not
-                   loaded yet)   ·   {"type": "gun_cal", "slot", "ok", "seen"}
+                   loaded yet)   ·   {"type": "gun_cal", "slot", "ok", "seen"}   ·   {"type": "hunt_cmd", "slot", "cmd": "start"}
 
   The planets page (/planets, static/planets.js) runs a third game: an artillery duel between planets in the screen's
   corners, seen from above; the shells fly up toward the viewer and fall back on the mark they were aimed at, unless an

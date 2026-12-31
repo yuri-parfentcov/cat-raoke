@@ -56,6 +56,20 @@
             android:textColor="#B8BCC8"
             android:textSize="17sp" />
 
+        <!-- start the hunt (the lobby, after a hunt): the TV page's Start, from the phone -->
+        <Button
+            android:id="@+id/hunt_start"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginLeft="12dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginRight="12dp"
+            android:backgroundTint="#FF4D8D"
+            android:text="@string/race_start"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:visibility="gone" />
+
         <!-- the ammo crate -->
         <LinearLayout
             android:id="@+id/hunt_crate"

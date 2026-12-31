@@ -246,6 +246,9 @@ def test_the_gun_over_the_sockets():
                 assert h["cal"] is False and h["me"]["ammo"] == 0 and h["phase"] == "lobby"
                 lst = until(stage, "phones")["list"]
                 assert lst[0]["gun"] is True and lst[0]["cal"] is False
+                ph.send_text(json.dumps({"type": "hunt", "cmd": "explode"}))   # unknown commands are not passed on
+                ph.send_text(json.dumps({"type": "hunt", "cmd": "start"}))     # the start button (app 3.11)
+                assert until(stage, "hunt_cmd") == {"type": "hunt_cmd", "slot": 1, "cmd": "start"}
                 ph.send_text(json.dumps({"type": "aim", "q": list(quat(r))}))
                 assert until(stage, "aim") == {"type": "aim", "slot": 1, "x": None, "y": None}   # not calibrated
                 ph.send_text(json.dumps(frame))

@@ -420,6 +420,7 @@ code in the player (📱) or on a game's page.
 | 3.8 | the air hockey's paddle |
 | 3.9 | the air hockey: the phone's map of the table shows how wide the goals are |
 | 3.10 | a game's screen opens once, never a second copy; the phone buzzes only for its own game |
+| 3.11 | the hunt's Start button on the phone, like the other games |
 
 </details>
 
@@ -479,7 +480,7 @@ with a tap (app 3.4). No game asks you to swing the phone: it stays in your hand
 | [Turkey Trot](#turkey-trot) | a microphone | "bo-bo-bo", a higher note and long "oo" drive a flock of turkeys | any; 3.5+ shows hints |
 | [Air Hockey](#air-hockey) | a paddle | tilt it to slide along your goal, the round button catches the puck and aims, "prrr" speeds it up | 3.8+ |
 
-Every game starts with **Start** or Enter (all but the hunt, from a phone too); **Stop** (Esc) and **Restart** (R) are
+Every game starts with **Start**, Enter or from a phone (the hunt: app 3.11+); **Stop** (Esc) and **Restart** (R) are
 next to it, and so are the game's settings. The game screens fill the whole phone, without Android's status bar and
 buttons (a swipe from the edge shows them for a moment).
 
@@ -538,7 +539,7 @@ fish if one got away.
 - **Crates** (large, medium, small) sets their size. The smaller the TV and the farther the sofa, the larger they
   need to be: large ones work for a 43" TV from 3 m or a 55" from 3.5 m, medium ones for a 55" from 2.6 m, small ones
   only up close and in good light. After a change everyone reloads.
-- **Full screen** moves the crates: everyone reloads after it. Start with **Start** or Enter, **Stop** (Esc),
+- **Full screen** moves the crates: everyone reloads after it. Start with **Start**, Enter or from a phone (3.11+), **Stop** (Esc),
   **Restart** (R).
 - Nothing new is installed for it: the computer finds the stickers in the camera's frames itself, the phone sends a
   black-and-white frame only while it reloads.

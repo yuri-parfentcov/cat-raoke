@@ -111,6 +111,8 @@ async def ws_phone(ws: WebSocket) -> None:
                 tasks.append(asyncio.create_task(_gun_frame(hub, s, msg, outbox)))
             elif kind == "gun_reset":
                 hub.gun_reset(s)
+            elif kind == "hunt":                                 # the hunt: the start button
+                hub.phone_hunt(s.slot, msg)
             elif kind in ("tank", "fire", "planets"):          # the planets: the cannon's joystick, aim, shots
                 hub.phone_planets(s.slot, msg)
             elif kind == "turkeys":                              # the turkey race: the start button

@@ -82,6 +82,7 @@ class HuntActivity : Activity(), SensorEventListener {
     private lateinit var flash: View
     private lateinit var hint: TextView
     private lateinit var tex: TextureView
+    private lateinit var startButton: Button
     private var sm: SensorManager? = null
     private var sensor: Sensor? = null
     @Volatile private var q = floatArrayOf(1f, 0f, 0f, 0f)   // [w, x, y, z]: the phone → the world
@@ -141,6 +142,8 @@ class HuntActivity : Activity(), SensorEventListener {
         flash = findViewById(R.id.hunt_flash)
         hint = findViewById(R.id.hunt_hint)
         tex = findViewById(R.id.hunt_cam)
+        startButton = findViewById(R.id.hunt_start)
+        startButton.setOnClickListener { MicService.current?.huntStart() }
         findViewById<Button>(R.id.hunt_close).setOnClickListener { finish() }
         findViewById<View>(R.id.hunt_fire).setOnTouchListener { v, e ->   // the trigger: the signed part of the screen
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -599,5 +602,7 @@ class HuntActivity : Activity(), SensorEventListener {
         }
         seenView.text = seen
         seenView.visibility = if (seen.isEmpty()) View.INVISIBLE else View.VISIBLE
+        startButton.visibility = if (Live.connected && (ph == "lobby" || ph == "done")) View.VISIBLE else View.GONE
+        startButton.setText(if (ph == "done") R.string.race_again else R.string.race_start)
     }
 }

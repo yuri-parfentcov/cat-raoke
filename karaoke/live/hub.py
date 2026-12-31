@@ -70,6 +70,7 @@ TURKEYS_NEEDS = {"walk", "swim", "jump", "gather", "keep", "done", "wait"}
 TURKEYS_ZONES = {"own", "high", "low", "odd"}
 TURKEYS_TUNES = {"own", "high"}   # tuning the voice: one's note, then the jump (null: tuned)
 HUNT_PHASES = {"lobby", "count", "run", "done"}
+HUNT_CMDS = {"start"}
 FRAME_MAX = 3_000_000          # bytes of base64: a reload frame (a JPEG of ~1920×1440 grey is ~300 kB)
 # guests' reactions on the player's screen (a phone's microphone screen, the /party page): "clap" starts an ovation
 REACTS = ("heart", "clap", "fire", "laugh", "wow", "boo")
@@ -805,6 +806,13 @@ class Hub:
             if p.outbox is not None:
                 p.outbox.put({"type": "hunt", "phase": "off"})
         self.games_changed()
+
+    def phone_hunt(self, slot: int, msg: dict) -> None:
+        """A phone's start button ("hunt": start) → the hunt page."""
+        with self.lock:
+            to = self.hunt_stage
+        if to is not None and msg.get("cmd") in HUNT_CMDS:
+            to.put({"type": "hunt_cmd", "slot": slot, "cmd": msg["cmd"]})
 
     def phone_gun(self, s: PhoneSession, msg: dict) -> None:
         """A phone's aim (its orientation, many times a second) or shot → the hunt page, as a point of the screen."""
